@@ -224,7 +224,8 @@ function imageFor(mediaId: string): CanvasImageSource | null {
   return null;
 }
 
-function shrink(image: HTMLImageElement): CanvasImageSource {
+/** Images larger than any video are reduced once, instead of on every frame. */
+export function shrink(image: HTMLImageElement): CanvasImageSource {
   const scale = MAX_IMAGE_SIDE / Math.max(image.naturalWidth, image.naturalHeight);
   if (scale >= 1) return image;
   const canvas = document.createElement('canvas');

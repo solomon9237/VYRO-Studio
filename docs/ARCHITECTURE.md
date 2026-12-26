@@ -63,9 +63,29 @@ Three requirements shape everything else:
 - **Fonts** are served with the app, so text looks the same on every device. Fira Sans, Montserrat, Anton and Gelasio include Yoruba letters and ₦. In the other fonts, those characters come from Fira Sans.
 - **Emoji** stickers are drawn by the device, so they look a little different on each.
 
-### One change to the brief: export engine
+### How export works, and why it does not use FFmpeg.wasm
 
-The brief names FFmpeg.wasm as the export engine. The recommendation is **WebCodecs first, with FFmpeg.wasm as the fallback**. WebCodecs uses the encoder built into the browser, often hardware-accelerated. FFmpeg.wasm encodes on the CPU inside WebAssembly, which is much slower and limited in memory. Phase 6 should measure both on a real phone before this is final.
+The brief names FFmpeg.wasm as the export engine. VYRO Studio uses **WebCodecs**, the video encoder built into the browser, and a small amount of its own code instead:
+
+| Step | How |
+| --- | --- |
+| Read pictures | `mp4Reader.ts` finds them in MP4 and MOV files and the browser decodes each one once. Other files are read by moving the browser's player |
+| Draw | `drawFrame`, the same function as the preview |
+| Encode picture | WebCodecs, H.264 |
+| Mix sound | `sound.ts`, 48 kHz stereo, with the same volume and fades as the preview. Speed changes keep the pitch |
+| Encode sound | `aac/`, an AAC-LC encoder written for this project |
+| Write the file | `mp4Writer.ts` |
+
+Reasons:
+
+- **Speed.** A one-minute 1080p video with no effects took 23 seconds on a two-core test machine without a graphics chip.
+- **Data.** FFmpeg.wasm is a large extra download, which matters on mobile data. This adds none.
+- **Memory.** FFmpeg.wasm keeps whole files in memory, with a limit of about 2 GB. Here only a few seconds are held at a time.
+- **Licence.** Its usual build includes GPL code, which would put conditions on distributing the app.
+
+The sound encoder exists because MP4 needs AAC, and Firefox, desktop Linux and iPhones before iOS 26 cannot encode it. On test sounds at 192 kbps it measured as well as ffmpeg's own encoder or better, except on a pure tone (32 dB against 55 dB). It has not been through listening tests.
+
+If FFmpeg.wasm is wanted later, for example to open AVI files, it can be added beside this without changing it.
 
 ## 3. Folder structure
 
@@ -73,7 +93,7 @@ The brief names FFmpeg.wasm as the export engine. The recommendation is **WebCod
 .github/workflows/build.yml   Test, build and deploy
 docs/ARCHITECTURE.md          This document
 public/logo.svg               Logo and browser icon
-tests/core.test.ts            Editing rules, time, undo, project checks
+tests/                        Editing rules, saved projects, export
 src/
   main.tsx, App.tsx           Start-up and the two layouts
   index.css                   Theme colours and fonts
@@ -96,6 +116,7 @@ src/
     audio/                    Volume through Web Audio, waveform measuring
     effects/lookPass.ts       Colour, filters, blur, sharpen and vignette with WebGL
     effects/filters.ts        The filter recipes
+    export/                   MP4 reader and writer, sound mixer, AAC encoder, exporter
     drawText.ts, stickers.ts  Text styles and word timing, sticker shapes
     media/probe.ts            Checks a file and makes its thumbnail
     media/mediaEngine.ts      Keeps video and sound in step with the playhead
@@ -110,7 +131,7 @@ src/
   components/                 ui, layout, panels, preview, inspector, timeline, dialogs, onboarding
 ```
 
-Later phases add `engine/export/` and `workers/`.
+Phase 8 may move encoding into `workers/`.
 
 ## 4. Libraries
 
@@ -120,25 +141,23 @@ Later phases add `engine/export/` and `workers/`.
 | Vite, TypeScript | MIT, Apache-2.0 | Build and type checking | 1 |
 | Tailwind CSS | MIT | Styling | 1 |
 | Lucide | ISC | Icons | 1 |
-| Mediabunny | MPL-2.0 | Reading and writing MP4, MOV and WebM through WebCodecs | 6 |
-| @ffmpeg/ffmpeg with @ffmpeg/core | MIT wrapper, GPL core | Fallback for formats and browsers WebCodecs cannot handle | 6 |
 
-State management and storage use browser and React features directly, so no library is needed. Supabase is left for an optional later phase.
+State, storage, sound and video export use browser features directly, so no other library is needed. Supabase is left for an optional later phase.
 
-Confirm each licence when it is installed. The FFmpeg core includes the GPL x264 encoder, which carries obligations for anyone distributing it.
+H.264 and AAC are covered by patents in some countries. The browser supplies the H.264 encoder. Before charging money for the app, check whether the AAC encoder needs a licence.
 
 ## 5. Technical limits
 
 | Limit | Effect | Plan |
 | --- | --- | --- |
-| FFmpeg.wasm input is capped at about 2 GB, and phones give a tab far less memory | Long or 4K files can fail | Read files in pieces through WebCodecs. Warn before import |
-| Browser AAC audio encoding is missing in Firefox and on desktop Linux | Those browsers cannot make a standard MP4 alone | Encode audio with FFmpeg.wasm there |
-| Multi-threaded FFmpeg.wasm needs special server headers | GitHub Pages cannot send them | Use the single-threaded core |
+| Phones give a tab little memory | Very long exports can fail | Files are read in pieces and the result is handed to the browser as it grows |
+| Browsers without WebCodecs (iPhones before iOS 16.4, Firefox on Android) | They can edit but not export video | The export screen says which browsers to use |
+| Filters and effects run on the graphics chip | Without one, export with effects is many times slower | 720p is offered |
 | Some MOV files (HEVC, ProRes) do not decode in every browser | Import can fail | Test each file on import and explain the problem |
 | Browsers cannot play video backwards | A reversed clip is previewed by seeking frame by frame. 1080p gave about 6 pictures a second on a slow two-core test machine | Export will draw every frame in order, so it is unaffected. Reversed clips have no sound |
 | 60 fps and many layers depend on the device | Preview can drop frames | Preview quality setting, already in place. Export is unaffected |
 | Browsers may delete site data when storage is low | Projects could be lost | Request persistent storage and add project file backup in Phase 7 |
-| Background tabs are slowed down | Long exports can stall | Encode in a Web Worker and ask the user to keep the tab open |
+| Background tabs are slowed down | Long exports can stall | The export screen asks the user to keep the page open, and stops the screen turning off |
 | Automatic captions need a speech model | Large download, slow on phones | Manual captions first. On-device recognition later, as an option |
 
 ## 6. Stages
@@ -150,7 +169,7 @@ Confirm each licence when it is installed. The FFmpeg core includes the GPL x264
 | **3. Timeline editing** | Drag, trim, split, snapping, reorder tracks, drag from library | **Built.** Tested with mouse and simulated touch in desktop Chrome; still to confirm on real phones |
 | **4. Video and audio tools** | Crop, speed, reverse, colour, volume, fades, waveforms, separating sound, joining split parts | **Built.** Pixels and sound levels measured in desktop Chrome; still to confirm on real phones |
 | **5. Text, transitions, effects** | Seven fonts, text styling, captions, stickers, six transitions, eight filters, effects, animations, keyframes | **Built.** Drawing checked in desktop Chrome; still to confirm on real phones |
-| 6. Export | MP4 at 720p and 1080p, 30 and 60 fps, real progress, time left, cancel | Exported files play on Android, iPhone and Windows |
+| **6. Export** | MP4 at 720p and 1080p, 30 and 60 fps, real progress, time left, cancel, share | **Built.** Files checked frame by frame with ffmpeg; still to confirm on real phones |
 | 7. Projects | Project list, create, reopen, duplicate, delete, backup file | A project survives a refresh, a crash and a move to another device |
 | 8. Testing and speed | Browser tests, memory checks, slow-device tuning | No known data-loss bugs |
 
