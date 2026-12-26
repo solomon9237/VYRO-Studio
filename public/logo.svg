@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="VYRO Studio">
+  <defs>
+    <radialGradient id="g" gradientUnits="userSpaceOnUse" cx="528" cy="490" r="300">
+      <stop offset="0" stop-color="#f6ecb4" />
+      <stop offset="1" stop-color="#c8a066" />
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="#1a1a1a" />
+  <path fill="url(#g)" fill-rule="evenodd" d="M205 245H331L556 635 772 261 757 245H819L512 778ZM261 278H312L537 668 512 712ZM382 245H443L428 261 512 405 604 245H730L556 548ZM531 437 623 278H673L556 482Z" />
+</svg>

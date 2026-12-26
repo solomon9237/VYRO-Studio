@@ -1,0 +1,47 @@
+@import 'tailwindcss';
+
+@font-face { font-family: 'Fira Sans'; font-weight: 400; font-display: swap; src: url('./assets/fonts/fira-sans-regular.woff') format('woff'); }
+@font-face { font-family: 'Fira Sans'; font-weight: 500; font-display: swap; src: url('./assets/fonts/fira-sans-medium.woff') format('woff'); }
+@font-face { font-family: 'Fira Sans'; font-weight: 700; font-display: swap; src: url('./assets/fonts/fira-sans-bold.woff') format('woff'); }
+
+/* Colours come from the VYRO mark: its charcoal ground and its gold. */
+@theme {
+  --font-sans: 'Fira Sans', system-ui, sans-serif;
+  --color-stage: #121110;
+  --color-panel: #1a1a1a;
+  --color-raised: #262523;
+  --color-hover: #32302d;
+  --color-line: #35332f;
+  --color-ink: #f1ede4;
+  --color-dim: #b0a99b;
+  --color-gold: #d6b172;
+  --color-glow: #f6ecb4;
+  --color-danger: #f0917f;
+  --color-lane-text: #6b558f;
+  --color-lane-overlay: #8a4f6d;
+  --color-lane-video: #2f6f78;
+  --color-lane-audio: #55753f;
+}
+
+@layer base {
+  html { color-scheme: dark; }
+  body { margin: 0; overflow: hidden; background: var(--color-panel); color: var(--color-ink); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
+  button:not(:disabled):not([aria-disabled='true']), select, input[type='color'], input[type='range'] { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+  dialog { margin: auto; color: inherit; }
+  dialog::backdrop { background: rgb(0 0 0 / 0.65); }
+
+  input[type='range'] { appearance: none; height: 28px; background: transparent; }
+  input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--color-line); }
+  input[type='range']::-moz-range-track { height: 4px; border-radius: 2px; background: var(--color-line); }
+  input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--color-ink); }
+  input[type='range']::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--color-ink); }
+  input:disabled { opacity: 0.45; }
+
+  /* iOS zooms the page when a focused field is smaller than 16px. */
+  @media (pointer: coarse) { input, textarea, select { font-size: 16px !important; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+}
+
+@utility scrollbar-thin { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
+@utility scrollbar-none { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }

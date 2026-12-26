@@ -1,0 +1,75 @@
+import type { Clip, Project, TextClip } from '../types/project.ts';
+import { wrapText } from './textLayout.ts';
+
+type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+export const CANVAS_FONT = 'Fira Sans';
+const TEXT_WIDTH = 0.88;
+const LINE_HEIGHT = 1.15;
+
+/** Clips on screen at this tick, ordered back to front. */
+export function visibleClips(project: Project, tick: number): Clip[] {
+  return project.tracks
+    .toReversed()
+    .filter((track) => !track.hidden && track.kind !== 'audio')
+    .flatMap((track) =>
+      project.clips.filter((c) => c.trackId === track.id && c.start <= tick && tick < c.start + c.duration),
+    );
+}
+
+/**
+ * Draws one frame. This is the only place that turns a project into pixels:
+ * the preview and the export both call it, so they cannot disagree.
+ * `scale` is output size divided by project size (0.5 is a half-size preview).
+ */
+export function drawFrame(ctx: Context, project: Project, tick: number, scale = 1): void {
+  const { width, height, background } = project.canvas;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, width, height);
+
+  for (const clip of visibleClips(project, tick)) {
+    const { x, y, scale: zoom, rotation, opacity } = clip.transform;
+    ctx.save();
+    ctx.globalAlpha = opacity;
+    ctx.translate(width * (0.5 + x), height * (0.5 + y));
+    ctx.rotate((rotation * Math.PI) / 180);
+    ctx.scale(zoom, zoom);
+    drawText(ctx, clip, width, height);
+    ctx.restore();
+  }
+}
+
+function drawText(ctx: Context, clip: TextClip, width: number, height: number): void {
+  const size = (clip.fontSize * Math.min(width, height)) / 1080;
+  ctx.font = `${clip.italic ? 'italic ' : ''}${clip.bold ? 700 : 400} ${size}px "${CANVAS_FONT}", sans-serif`;
+  ctx.fillStyle = clip.color;
+  ctx.textAlign = clip.align;
+  ctx.textBaseline = 'middle';
+
+  const boxWidth = width * TEXT_WIDTH;
+  const lines = wrapText(clip.text, boxWidth, (line) => ctx.measureText(line).width);
+  const anchor = clip.align === 'left' ? -boxWidth / 2 : clip.align === 'right' ? boxWidth / 2 : 0;
+  const step = size * LINE_HEIGHT;
+  lines.forEach((line, index) => ctx.fillText(line, anchor, (index - (lines.length - 1) / 2) * step));
+}
+
+/** Canvas text silently falls back to another font unless ours is loaded first. */
+export async function loadCanvasFonts(): Promise<void> {
+  await Promise.all([document.fonts.load(`400 40px "${CANVAS_FONT}"`), document.fonts.load(`700 40px "${CANVAS_FONT}"`)]);
+}
+
+/** Full-resolution PNG of one frame. */
+export async function renderStill(project: Project, tick: number): Promise<Blob> {
+  await loadCanvasFonts();
+  const canvas = document.createElement('canvas');
+  canvas.width = project.canvas.width;
+  canvas.height = project.canvas.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('This browser could not create a drawing surface.');
+  drawFrame(ctx, project, tick);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The image could not be created.'))), 'image/png'),
+  );
+}

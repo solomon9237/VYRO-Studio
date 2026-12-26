@@ -1,0 +1,82 @@
+import * as ops from '../core/operations.ts';
+import { createProject } from '../core/project.ts';
+import type { Project, TrackKind } from '../types/project.ts';
+import { createStore } from './createStore.ts';
+import { record, redo, startHistory, undo } from './history.ts';
+import type { History } from './history.ts';
+
+export interface Selection {
+  type: 'clip' | 'track';
+  id: string;
+}
+
+interface EditorState {
+  history: History<Project>;
+  selection: Selection | null;
+}
+
+export const editor = createStore<EditorState>({ history: startHistory(createProject()), selection: null });
+
+export const getProject = (): Project => editor.get().history.present;
+export const selectProject = (state: EditorState): Project => state.history.present;
+
+/** Undo can remove the selected item, so a selection only counts while its target exists. */
+export function selectedClipId(state: EditorState): string | null {
+  const { selection } = state;
+  return selection?.type === 'clip' && ops.findClip(state.history.present, selection.id) ? selection.id : null;
+}
+
+export function selectedTrackId(state: EditorState): string | null {
+  const { selection } = state;
+  return selection?.type === 'track' && ops.findTrack(state.history.present, selection.id) ? selection.id : null;
+}
+
+function apply(next: Project, gesture: string | null = null, selection = editor.get().selection): void {
+  const { history } = editor.get();
+  editor.set({ history: record(history, next, gesture, Date.now()), selection });
+}
+
+export const actions = {
+  load: (project: Project) => editor.set({ history: startHistory(project), selection: null }),
+  undo: () => editor.set({ history: undo(editor.get().history) }),
+  redo: () => editor.set({ history: redo(editor.get().history) }),
+  select: (selection: Selection | null) => editor.set({ selection }),
+
+  rename: (name: string) => {
+    const project = getProject();
+    const trimmed = name.trim();
+    if (trimmed && trimmed !== project.name) apply({ ...project, name: trimmed });
+  },
+  setFrameRate: (frameRate: Project['frameRate']) => {
+    const project = getProject();
+    if (frameRate !== project.frameRate) apply({ ...project, frameRate });
+  },
+  setCanvas: (patch: Partial<Project['canvas']>, gesture?: string) => apply(ops.updateCanvas(getProject(), patch), gesture),
+
+  addText: (at: number, style: ops.TextStyle) => {
+    const { project, clipId } = ops.addTextClip(getProject(), at, style);
+    apply(project, null, { type: 'clip', id: clipId });
+  },
+  updateClip: (id: string, patch: ops.ClipPatch, gesture?: string) => apply(ops.updateClip(getProject(), id, patch), gesture),
+  updateTransform: (id: string, patch: Parameters<typeof ops.updateTransform>[2], gesture?: string) =>
+    apply(ops.updateTransform(getProject(), id, patch), gesture),
+  setTiming: (id: string, timing: Parameters<typeof ops.setClipTiming>[2]) => apply(ops.setClipTiming(getProject(), id, timing)),
+  removeClip: (id: string) => {
+    const next = ops.removeClip(getProject(), id);
+    if (next !== getProject()) apply(next, null, null);
+  },
+  duplicateClip: (id: string) => {
+    const result = ops.duplicateClip(getProject(), id);
+    if (result) apply(result.project, null, { type: 'clip', id: result.clipId });
+  },
+
+  addTrack: (kind: TrackKind) => {
+    const { project, trackId } = ops.addTrack(getProject(), kind);
+    apply(project, null, { type: 'track', id: trackId });
+  },
+  updateTrack: (id: string, patch: Parameters<typeof ops.updateTrack>[2]) => apply(ops.updateTrack(getProject(), id, patch)),
+  removeTrack: (id: string) => {
+    const next = ops.removeTrack(getProject(), id);
+    if (next !== getProject()) apply(next, null, null);
+  },
+};

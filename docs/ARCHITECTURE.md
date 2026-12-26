@@ -1,0 +1,115 @@
+# VYRO Studio: requirements, architecture and plan
+
+## 1. What the brief asks for
+
+A free, multi-track video editor that runs in the browser: import, timeline, text, effects, transitions, keyframes, MP4 export and saved projects. No subscription, watermark, paid API or required server.
+
+Three requirements shape everything else:
+
+| Requirement | Consequence |
+| --- | --- |
+| Private files never leave the device without consent | All decoding, drawing and encoding happens in the browser |
+| Free to operate | A static site with no backend. Free hosting is enough |
+| No fake controls | A tool that is not built says so in its panel. Export progress will come from real encoder events |
+
+## 2. Recommended architecture
+
+```
+ UI (React)  ──actions──▶  Editor store  ──▶  Project document (plain JSON)
+     ▲                     undo / redo             │
+     └──────── subscribe ──────────┘               ├──▶ IndexedDB (autosave)
+                                                   ▼
+                          drawFrame(project, time)  ◀── decoded media (Phase 2)
+                              │              │
+                        preview canvas   export encoder (Phase 6)
+```
+
+**The project is a document.** `types/project.ts` describes it as plain JSON. Media is referenced by id, and originals are never modified, so every edit can be undone and nothing is re-encoded until export.
+
+**One drawing function.** `engine/compositor.ts` turns a project and a time into pixels. Preview and export both call it, so the export matches the preview.
+
+**Whole-number time.** Time is stored as ticks, 600 per second. That divides evenly by 24, 25, 30 and 60 fps, so clips do not drift through rounding.
+
+**Edits are pure functions.** `core/operations.ts` takes a project and returns a new one. That makes undo cheap and lets rules such as "clips on a track never overlap" be tested without a browser.
+
+**Playback bypasses React.** The playhead changes up to 60 times a second, so the canvas, timecode and playhead subscribe to it directly.
+
+### One change to the brief: export engine
+
+The brief names FFmpeg.wasm as the export engine. The recommendation is **WebCodecs first, with FFmpeg.wasm as the fallback**. WebCodecs uses the encoder built into the browser, often hardware-accelerated. FFmpeg.wasm encodes on the CPU inside WebAssembly, which is much slower and limited in memory. Phase 6 should measure both on a real phone before this is final.
+
+## 3. Folder structure
+
+```
+.github/workflows/build.yml   Test, build and deploy
+docs/ARCHITECTURE.md          This document
+public/logo.svg               Logo and browser icon
+tests/core.test.ts            Editing rules, time, undo, project checks
+src/
+  main.tsx, App.tsx           Start-up and the two layouts
+  index.css                   Theme colours and fonts
+  assets/fonts/               Fira Sans, served with the app (SIL Open Font License)
+  types/project.ts            The saved project format
+  core/                       Pure logic, no browser or React
+    time.ts                   Ticks, frames, timecode
+    project.ts                Create and validate projects, format presets
+    operations.ts             Every edit
+  engine/                     Time and pixels
+    compositor.ts             Draws a frame
+    textLayout.ts             Line wrapping
+    playback.ts               Clock, play, seek
+  store/                      App state
+    createStore.ts            Small store on React's useSyncExternalStore
+    history.ts                Undo and redo
+    editor.ts                 Project, selection, actions
+    preferences.ts, ui.ts     Saved preferences, open panels
+  storage/                    IndexedDB and autosave
+  hooks/                      Shortcuts, screen size
+  components/                 ui, layout, panels, preview, inspector, timeline, dialogs, onboarding
+```
+
+Later phases add `engine/media/` (decoding, thumbnails, waveforms), `engine/audio/` (Web Audio graph), `engine/effects/`, `engine/export/` and `workers/`.
+
+## 4. Libraries
+
+| Library | Licence | Used for | Phase |
+| --- | --- | --- | --- |
+| React, React DOM | MIT | Interface | 1 |
+| Vite, TypeScript | MIT, Apache-2.0 | Build and type checking | 1 |
+| Tailwind CSS | MIT | Styling | 1 |
+| Lucide | ISC | Icons | 1 |
+| Mediabunny | MPL-2.0 | Reading and writing MP4, MOV and WebM through WebCodecs | 2, 6 |
+| @ffmpeg/ffmpeg with @ffmpeg/core | MIT wrapper, GPL core | Fallback for formats and browsers WebCodecs cannot handle | 6 |
+
+State management and storage use browser and React features directly, so no library is needed. Supabase is left for an optional later phase.
+
+Confirm each licence when it is installed. The FFmpeg core includes the GPL x264 encoder, which carries obligations for anyone distributing it.
+
+## 5. Technical limits
+
+| Limit | Effect | Plan |
+| --- | --- | --- |
+| FFmpeg.wasm input is capped at about 2 GB, and phones give a tab far less memory | Long or 4K files can fail | Read files in pieces through WebCodecs. Warn before import |
+| Browser AAC audio encoding is missing in Firefox and on desktop Linux | Those browsers cannot make a standard MP4 alone | Encode audio with FFmpeg.wasm there |
+| Multi-threaded FFmpeg.wasm needs special server headers | GitHub Pages cannot send them | Use the single-threaded core |
+| Some MOV files (HEVC, ProRes) do not decode in every browser | Import can fail | Test each file on import and explain the problem |
+| Reversing video needs frames in backwards order | Heavy on memory | Process in short sections |
+| 60 fps and many layers depend on the device | Preview can drop frames | Preview quality setting, already in place. Export is unaffected |
+| Browsers may delete site data when storage is low | Projects could be lost | Request persistent storage and add project file backup in Phase 7 |
+| Background tabs are slowed down | Long exports can stall | Encode in a Web Worker and ask the user to keep the tab open |
+| Automatic captions need a speech model | Large download, slow on phones | Manual captions first. On-device recognition later, as an option |
+
+## 6. Stages
+
+| Phase | Delivers | Finished when |
+| --- | --- | --- |
+| **1. Architecture and interface** | Layouts, project format, undo, autosave, drawing engine, text clips, tracks, playback clock | **Built** |
+| 2. Import and preview | Media library, video, image and audio clips, thumbnails, clear errors | A phone video plays in the preview with sound |
+| 3. Timeline editing | Drag, trim, split, snapping, reorder tracks, drag from library | A three-clip edit can be made by touch and by mouse |
+| 4. Video and audio tools | Crop, speed, reverse, colour, volume, fades, waveforms, audio extraction | Sound and picture stay in sync after a speed change |
+| 5. Text, transitions, effects | Fonts, text styling, captions, stickers, transitions, filters, keyframes | Each effect looks the same in preview and in an exported frame |
+| 6. Export | MP4 at 720p and 1080p, 30 and 60 fps, real progress, time left, cancel | Exported files play on Android, iPhone and Windows |
+| 7. Projects | Project list, create, reopen, duplicate, delete, backup file | A project survives a refresh, a crash and a move to another device |
+| 8. Testing and speed | Browser tests, memory checks, slow-device tuning | No known data-loss bugs |
+
+Text clips were brought forward from Phase 5 in a basic form. They exercise the timeline, properties, undo, saving and preview together before video adds decoding to the mix. Autosave was brought forward from Phase 7 for the same reason.
