@@ -4,13 +4,15 @@ import { cropToAspect, croppedSize, isTimed, MAX_SPEED, MIN_SPEED, NEUTRAL_COLOR
 import type { TimedClip } from '../../core/source.ts';
 import { toSeconds, TICKS_PER_SECOND } from '../../core/time.ts';
 import { coverScale } from '../../engine/compositor.ts';
+import { playback } from '../../engine/playback.ts';
 import { useStore } from '../../store/createStore.ts';
 import { actions, editor, selectProject } from '../../store/editor.ts';
 import { library } from '../../store/library.ts';
 import { ui } from '../../store/ui.ts';
 import type { ColorAdjust, Crop, ImageClip, MediaAsset, MediaClip, VideoClip } from '../../types/project.ts';
 import { Button, Fold, NumberField, Row, Section, Segmented, Slider, Toggle } from '../ui/controls.tsx';
-import { LockedNote, PositionSection, TimingSection } from './ClipSections.tsx';
+import { transformAt } from '../../core/visual.ts';
+import { AnimationFold, LockedNote, PositionSection, TimingSection } from './ClipSections.tsx';
 
 const SPEEDS = [0.5, 1, 1.5, 2];
 
@@ -18,7 +20,7 @@ function SoundFold({ clip, locked }: { clip: TimedClip; locked: boolean }) {
   const peaks = useStore(library, (state) => state.peaks[clip.mediaId]);
   const longest = toSeconds(clip.duration);
   const fade = (key: 'fadeIn' | 'fadeOut') => (seconds: number) =>
-    actions.updateMedia(clip.id, { [key]: Math.round(seconds * TICKS_PER_SECOND) }, `${clip.id}.${key}`);
+    actions.updateClip(clip.id, { [key]: Math.round(seconds * TICKS_PER_SECOND) }, `${clip.id}.${key}`);
 
   if (clip.kind === 'video' && clip.reversed) {
     return <Fold title="Sound"><p className="text-sm text-dim">Reversed video plays without sound.</p></Fold>;
@@ -28,7 +30,7 @@ function SoundFold({ clip, locked }: { clip: TimedClip; locked: boolean }) {
   }
   return (
     <Fold title="Sound">
-      <Slider label="Volume" value={clip.volume * 100} min={0} max={200} unit="%" disabled={locked} onCommit={(value) => actions.updateMedia(clip.id, { volume: value / 100 }, `${clip.id}.volume`)} />
+      <Slider label="Volume" value={clip.volume * 100} min={0} max={200} unit="%" disabled={locked} onCommit={(value) => actions.updateClip(clip.id, { volume: value / 100 }, `${clip.id}.volume`)} />
       <Slider label="Fade in" value={Math.min(longest, toSeconds(clip.fadeIn))} min={0} max={Math.min(10, longest)} step={0.1} decimals={1} unit=" s" disabled={locked} onCommit={fade('fadeIn')} />
       <Slider label="Fade out" value={Math.min(longest, toSeconds(clip.fadeOut))} min={0} max={Math.min(10, longest)} step={0.1} decimals={1} unit=" s" disabled={locked} onCommit={fade('fadeOut')} />
       {clip.kind === 'video' && (
@@ -45,7 +47,7 @@ function SpeedFold({ clip, locked }: { clip: TimedClip; locked: boolean }) {
       <Row label="Custom speed"><NumberField label="Custom speed" value={clip.speed} min={MIN_SPEED} max={MAX_SPEED} step={0.05} decimals={2} unit="×" disabled={locked} onCommit={(speed) => actions.setSpeed(clip.id, speed)} /></Row>
       {clip.kind === 'video' && (
         <>
-          <Toggle label="Reverse" checked={clip.reversed} disabled={locked} onChange={(reversed) => actions.updateMedia(clip.id, { reversed })} />
+          <Toggle label="Reverse" checked={clip.reversed} disabled={locked} onChange={(reversed) => actions.updateClip(clip.id, { reversed })} />
           {clip.reversed && <p className="text-sm text-dim">Reversed video can stutter in the preview, most of all on phones. It has no sound.</p>}
         </>
       )}
@@ -59,9 +61,9 @@ function ColorFold({ clip, locked }: { clip: VideoClip | ImageClip; locked: bool
   return (
     <Fold title="Colour">
       {COLORS.map(([key, label]) => (
-        <Slider key={key} label={label} value={clip.color[key]} min={-100} max={100} disabled={locked} onCommit={(value) => actions.updateMedia(clip.id, { color: { ...clip.color, [key]: value } }, `${clip.id}.${key}`)} />
+        <Slider key={key} label={label} value={clip.color[key]} min={-100} max={100} disabled={locked} onCommit={(value) => actions.updateClip(clip.id, { color: { ...clip.color, [key]: value } }, `${clip.id}.${key}`)} />
       ))}
-      <Button disabled={locked} onClick={() => actions.updateMedia(clip.id, { color: NEUTRAL_COLOR })}>Reset colour</Button>
+      <Button disabled={locked} onClick={() => actions.updateClip(clip.id, { color: NEUTRAL_COLOR })}>Reset colour</Button>
     </Fold>
   );
 }
@@ -74,7 +76,7 @@ const SHAPES: [label: string, aspect: number][] = [['9:16', 9 / 16], ['16:9', 16
 const MAX_CROP = 0.95;
 
 function CropFold({ clip, asset, locked }: { clip: VideoClip | ImageClip; asset: MediaAsset; locked: boolean }) {
-  const set = (crop: Crop, gesture?: string) => actions.updateMedia(clip.id, { crop }, gesture);
+  const set = (crop: Crop, gesture?: string) => actions.updateClip(clip.id, { crop }, gesture);
   return (
     <Fold title="Crop">
       <div className="grid grid-cols-4 gap-1.5">
@@ -96,7 +98,7 @@ export function MediaProperties({ clip }: { clip: MediaClip }) {
   const asset = findAsset(project, clip.mediaId);
   const locked = isClipLocked(project, clip);
   if (!asset) return null;
-  const centre = (scale: number) => actions.updateTransform(clip.id, { x: 0, y: 0, rotation: 0, scale });
+  const centre = (scale: number) => actions.updateTransform(clip.id, { x: 0, y: 0, rotation: 0, scale }, playback.get().tick);
 
   return (
     <>
@@ -114,7 +116,10 @@ export function MediaProperties({ clip }: { clip: MediaClip }) {
           <div className="grid grid-cols-3 gap-2">
             <Button disabled={locked} onClick={() => centre(1)}>Fit</Button>
             <Button disabled={locked} onClick={() => centre(coverScale(croppedSize(asset, clip.crop), project.canvas.width, project.canvas.height))}>Fill</Button>
-            <Button disabled={locked} onClick={() => actions.updateTransform(clip.id, { rotation: ((clip.transform.rotation + 270) % 360) - 180 })}><RotateCw size={16} aria-label="Rotate a quarter turn" />90°</Button>
+            <Button disabled={locked} onClick={() => {
+              const { tick } = playback.get();
+              actions.updateTransform(clip.id, { rotation: ((transformAt(clip, tick).rotation + 270) % 360) - 180 }, tick);
+            }}><RotateCw size={16} aria-label="Rotate a quarter turn" />90°</Button>
           </div>
           <p className="text-sm text-dim">Fit shows the whole picture. Fill covers the frame and cuts the edges.</p>
         </Section>
@@ -125,6 +130,7 @@ export function MediaProperties({ clip }: { clip: MediaClip }) {
         <>
           <ColorFold clip={clip} locked={locked} />
           <CropFold clip={clip} asset={asset} locked={locked} />
+          <AnimationFold clip={clip} locked={locked} />
           <PositionSection clip={clip} locked={locked} />
         </>
       )}

@@ -1,5 +1,6 @@
-import { gainAt, isReversed, isTimed, sourceAt } from '../../core/source.ts';
+import { gainAt, hasFile, isReversed, isTimed, sourceMoment } from '../../core/source.ts';
 import type { TimedClip } from '../../core/source.ts';
+import { spanOf } from '../../core/transitions.ts';
 import { ticksPerFrame, toSeconds, TICKS_PER_SECOND } from '../../core/time.ts';
 import { library } from '../../store/library.ts';
 import type { Clip, Project } from '../../types/project.ts';
@@ -129,7 +130,12 @@ function start(slot: Slot): void {
   });
 }
 
-const isActive = (clip: Clip, tick: number): boolean => clip.start <= tick && tick < clip.start + clip.duration;
+
+/** On screen now, or taking part in a transition. */
+function isActive(project: Project, clip: Clip, tick: number): boolean {
+  const { from, to } = spanOf(project, clip);
+  return from <= tick && tick < to;
+}
 
 /** Matches every element to the project at this moment. */
 export function syncMedia(project: Project, tick: number, isPlaying: boolean): void {
@@ -137,9 +143,12 @@ export function syncMedia(project: Project, tick: number, isPlaying: boolean): v
   playing = isPlaying;
   const { files } = library.get();
   const horizon = isPlaying ? tick + LOOKAHEAD : tick;
-  const needed = project.clips
-    .filter(isTimed)
-    .filter((clip) => clip.start <= horizon && tick < clip.start + clip.duration && files[clip.mediaId]);
+  const needed = project.clips.filter(isTimed).filter((clip) => {
+    const { from, to } = spanOf(project, clip);
+    return from <= horizon && tick < to && files[clip.mediaId];
+  });
+  const lengths = new Map(project.media.map((asset) => [asset.id, asset.duration]));
+  const frame = ticksPerFrame(project.frameRate);
 
   const neededIds = new Set(needed.map((clip) => clip.id));
   for (const slot of slots) if (slot.clipId && !neededIds.has(slot.clipId)) freeSlot(slot);
@@ -148,12 +157,13 @@ export function syncMedia(project: Project, tick: number, isPlaying: boolean): v
     const slot = slotFor(clip, files[clip.mediaId]?.url ?? '');
     const { element } = slot;
     // A hair past the frame boundary, so rounding cannot show the frame before.
-    const position = toSeconds(sourceAt(clip, tick, ticksPerFrame(project.frameRate))) + 0.001;
+    const moment = sourceMoment(clip, Math.max(tick, spanOf(project, clip).from), frame, lengths.get(clip.mediaId) ?? 0);
+    const position = toSeconds(moment.at) + 0.001;
     if (element.playbackRate !== clip.speed) element.playbackRate = clip.speed;
     slot.output?.setGain(gainAt(clip, tick));
 
     // Browsers cannot play backwards, so a reversed clip is shown by seeking from frame to frame.
-    if (isPlaying && isActive(clip, tick) && !isReversed(clip)) {
+    if (isPlaying && isActive(project, clip, tick) && !isReversed(clip) && !moment.held) {
       // Playing an ended element would start it again from the beginning.
       if (element.ended) continue;
       if (element.paused) {
@@ -226,6 +236,7 @@ function shrink(image: HTMLImageElement): CanvasImageSource {
 
 /** The picture to draw for a clip now, or null while it is loading. */
 export function pictureFor(clip: Clip): CanvasImageSource | null {
+  if (!hasFile(clip)) return null;
   if (clip.kind === 'image') return imageFor(clip.mediaId);
   const slot = slots.find((s) => s.clipId === clip.id);
   if (!slot || !(slot.element instanceof HTMLVideoElement)) return null;
@@ -235,7 +246,7 @@ export function pictureFor(clip: Clip): CanvasImageSource | null {
 /** Waits until everything on screen shows exactly this moment, or until the time runs out. */
 export async function mediaReady(project: Project, tick: number, timeoutMs: number): Promise<boolean> {
   const { files } = library.get();
-  const active = project.clips.filter((clip) => isActive(clip, tick) && clip.kind !== 'text' && files[clip.mediaId]);
+  const active = project.clips.filter((clip) => isActive(project, clip, tick) && hasFile(clip) && files[clip.mediaId]);
   const ready = (clip: Clip): boolean => {
     if (clip.kind === 'image') return pictureFor(clip) !== null;
     const slot = slots.find((s) => s.clipId === clip.id);

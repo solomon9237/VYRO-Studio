@@ -1,8 +1,26 @@
 import { useStore } from '../../store/createStore.ts';
 import { ui } from '../../store/ui.ts';
 import { CATEGORIES } from './categories.ts';
+import type { PanelId } from '../../store/ui.ts';
+import { CaptionsPanel } from './CaptionsPanel.tsx';
+import { EffectsPanel } from './EffectsPanel.tsx';
+import { FiltersPanel } from './FiltersPanel.tsx';
+import { StickersPanel } from './StickersPanel.tsx';
+import { TransitionsPanel } from './TransitionsPanel.tsx';
 import { MediaPanel } from './MediaPanel.tsx';
 import { TextPanel } from './TextPanel.tsx';
+
+function Panel({ id }: { id: PanelId }) {
+  switch (id) {
+    case 'text': return <TextPanel />;
+    case 'stickers': return <StickersPanel />;
+    case 'effects': return <EffectsPanel />;
+    case 'transitions': return <TransitionsPanel />;
+    case 'filters': return <FiltersPanel />;
+    case 'captions': return <CaptionsPanel />;
+    default: return <MediaPanel key={id} audioOnly={id === 'audio'} />;
+  }
+}
 
 export function ToolPanel({ showTitle = false }: { showTitle?: boolean }) {
   const panel = useStore(ui, (state) => state.panel);
@@ -18,7 +36,7 @@ export function ToolPanel({ showTitle = false }: { showTitle?: boolean }) {
           <p>{upcoming.summary}</p>
         </div>
       ) : (
-        panel === 'text' ? <TextPanel /> : <MediaPanel key={panel} audioOnly={panel === 'audio'} />
+        <Panel id={panel} />
       )}
     </div>
   );

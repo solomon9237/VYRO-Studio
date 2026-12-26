@@ -1,6 +1,7 @@
 import * as ops from '../core/operations.ts';
+import type { Line } from '../core/captions.ts';
 import { createProject } from '../core/project.ts';
-import type { MediaAsset, Project, TrackKind } from '../types/project.ts';
+import type { MediaAsset, Project, TrackKind, Transition } from '../types/project.ts';
 import { createStore } from './createStore.ts';
 import { amend, closeGesture, record, redo, startHistory, undo } from './history.ts';
 import type { History } from './history.ts';
@@ -58,8 +59,19 @@ export const actions = {
     apply(project, null, { type: 'clip', id: clipId });
   },
   updateText: (id: string, patch: ops.TextPatch, gesture?: string) => apply(ops.updateText(getProject(), id, patch), gesture),
-  updateTransform: (id: string, patch: Parameters<typeof ops.updateTransform>[2], gesture?: string) =>
-    apply(ops.updateTransform(getProject(), id, patch), gesture),
+  updateTransform: (id: string, patch: Parameters<typeof ops.updateTransform>[2], tick: number, gesture?: string) =>
+    apply(ops.updateTransform(getProject(), id, patch, tick), gesture),
+  toggleKeyframe: (id: string, tick: number) => apply(ops.toggleKeyframe(getProject(), id, tick)),
+  clearKeyframes: (id: string, tick: number) => apply(ops.clearKeyframes(getProject(), id, tick)),
+  setTransition: (id: string, transition: Transition | null, gesture?: string) => apply(ops.setTransition(getProject(), id, transition), gesture),
+  setAllTransitions: (trackId: string, transition: Transition | null) => apply(ops.setAllTransitions(getProject(), trackId, transition)),
+  addSticker: (at: number, symbol: string) => {
+    const { project, clipId } = ops.addSticker(getProject(), at, symbol);
+    apply(project, null, { type: 'clip', id: clipId });
+  },
+  addCaptions: (lines: Line[], style: ops.TextStyle) => apply(ops.addCaptions(getProject(), lines, style)),
+  styleCaptions: (patch: ops.TextPatch) => apply(ops.styleCaptions(getProject(), patch)),
+  copyCaptionLook: (id: string) => apply(ops.copyCaptionLook(getProject(), id)),
   setTiming: (id: string, timing: Parameters<typeof ops.setClipTiming>[2]) => apply(ops.setClipTiming(getProject(), id, timing)),
   removeClip: (id: string) => {
     const next = ops.removeClip(getProject(), id);
@@ -89,7 +101,7 @@ export const actions = {
     const result = ops.dropMediaClip(getProject(), assetId, trackId, start);
     if (result) apply(result.project, null, { type: 'clip', id: result.clipId });
   },
-  updateMedia: (id: string, patch: ops.MediaPatch, gesture?: string) => apply(ops.updateMedia(getProject(), id, patch), gesture),
+  updateClip: (id: string, patch: ops.ClipPatch, gesture?: string) => apply(ops.updateClip(getProject(), id, patch), gesture),
   setSpeed: (id: string, speed: number) => apply(ops.setSpeed(getProject(), id, speed)),
   separateSound: (id: string) => {
     const result = ops.separateSound(getProject(), id);

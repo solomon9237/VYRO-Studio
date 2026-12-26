@@ -1,4 +1,6 @@
+import { FONTS } from './fonts.ts';
 import { NEUTRAL_COLOR, NO_CROP } from './source.ts';
+import { NO_ANIMATION, NO_EFFECTS, NO_FILTER, PLAIN_TEXT } from './visual.ts';
 import { SCHEMA_VERSION } from '../types/project.ts';
 import type { AspectId, CanvasSettings, MediaAsset, Project, Track, TrackKind } from '../types/project.ts';
 
@@ -78,20 +80,49 @@ function isTransform(value: unknown): boolean {
   return isObject(value) && [value.x, value.y, value.scale, value.rotation, value.opacity].every(isNumber);
 }
 
+const ANIMATIONS = ['none', 'fade', 'zoom', 'pop', 'slide-up', 'slide-down', 'slide-left', 'slide-right'];
+const FILTERS = ['none', 'cinematic', 'mono', 'noir', 'vintage', 'warm', 'cool', 'vivid', 'faded'];
+const TRANSITIONS = ['fade', 'dissolve', 'slide', 'wipe', 'zoom', 'blur'];
+const isPositive = (value: unknown): boolean => isTick(value) && value > 0;
+
+function isVisual(value: Record<string, unknown>): boolean {
+  const { animation, keyframes } = value;
+  return (
+    isTransform(value.transform) &&
+    Array.isArray(keyframes) && keyframes.every((k) => isTransform(k) && Number.isInteger(k.at)) &&
+    isObject(animation) && ANIMATIONS.includes(animation.in as string) && ANIMATIONS.includes(animation.out as string) &&
+    isPositive(animation.inTicks) && isPositive(animation.outTicks)
+  );
+}
+
+function isPictureLook({ filter, effects, transition }: Record<string, unknown>): boolean {
+  return (
+    isObject(filter) && FILTERS.includes(filter.id as string) && isNumber(filter.strength) &&
+    isObject(effects) && [effects.blur, effects.sharpen, effects.vignette].every(isNumber) &&
+    (transition === null || (isObject(transition) && TRANSITIONS.includes(transition.kind as string) && isPositive(transition.duration)))
+  );
+}
+
 function isClip(value: unknown, trackIds: Set<unknown>, mediaKinds: Map<unknown, string>): boolean {
   if (!isObject(value) || !isString(value.id) || !trackIds.has(value.trackId)) return false;
   if (!isTick(value.start) || !isTick(value.duration) || value.duration === 0) return false;
-  if (value.kind !== 'audio' && !isTransform(value.transform)) return false;
+  if (value.kind !== 'audio' && !isVisual(value)) return false;
+  if (value.kind === 'sticker') return isString(value.symbol) && isColor(value.tint);
   if (value.kind === 'text') {
     return (
       isString(value.text) && isNumber(value.fontSize) && isColor(value.color) &&
       typeof value.bold === 'boolean' && typeof value.italic === 'boolean' &&
-      ['left', 'center', 'right'].includes(value.align as string)
+      ['left', 'center', 'right'].includes(value.align as string) &&
+      Object.hasOwn(FONTS, String(value.font)) && isColor(value.accent) &&
+      (value.background === null || isColor(value.background)) && (value.outline === null || isColor(value.outline)) &&
+      ['none', 'type', 'words', 'highlight'].includes(value.reveal as string) &&
+      typeof value.shadow === 'boolean' && typeof value.caption === 'boolean'
     );
   }
   const fileKind = mediaKinds.get(value.mediaId);
   if (fileKind !== value.kind && !(value.kind === 'audio' && fileKind === 'video')) return false;
   if (value.kind !== 'audio') {
+    if (!isPictureLook(value)) return false;
     const { crop, color } = value;
     if (!isObject(crop) || ![crop.left, crop.top, crop.right, crop.bottom].every(isNumber)) return false;
     if (!isObject(color) || ![color.brightness, color.contrast, color.saturation].every(isNumber)) return false;
@@ -117,6 +148,13 @@ function upgrade(input: Record<string, unknown>): Record<string, unknown> {
     const added: Record<string, object> = { video: { ...sound, ...picture, reversed: false }, image: picture, audio: sound };
     const clips = value.clips.map((clip: unknown) => (isObject(clip) ? { ...clip, ...added[String(clip.kind)] } : clip));
     value = { ...value, schemaVersion: 3, clips };
+  }
+  if (value.schemaVersion === 3 && Array.isArray(value.clips)) {
+    const visual = { keyframes: [], animation: NO_ANIMATION };
+    const picture = { ...visual, filter: NO_FILTER, effects: NO_EFFECTS, transition: null };
+    const added: Record<string, object> = { text: { ...PLAIN_TEXT, ...visual }, video: picture, image: picture };
+    const clips = value.clips.map((clip: unknown) => (isObject(clip) ? { ...clip, ...added[String(clip.kind)] } : clip));
+    value = { ...value, schemaVersion: 4, clips };
   }
   return value;
 }

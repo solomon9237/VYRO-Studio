@@ -4,6 +4,18 @@
 @font-face { font-family: 'Fira Sans'; font-weight: 500; font-display: swap; src: url('./assets/fonts/fira-sans-medium.woff') format('woff'); }
 @font-face { font-family: 'Fira Sans'; font-weight: 700; font-display: swap; src: url('./assets/fonts/fira-sans-bold.woff') format('woff'); }
 
+/* For text on videos. The browser downloads each one only when it is used. */
+@font-face { font-family: 'Montserrat'; font-weight: 400; font-display: swap; src: url('./assets/fonts/montserrat-regular.woff') format('woff'); }
+@font-face { font-family: 'Montserrat'; font-weight: 700; font-display: swap; src: url('./assets/fonts/montserrat-bold.woff') format('woff'); }
+@font-face { font-family: 'Poppins'; font-weight: 400; font-display: swap; src: url('./assets/fonts/poppins-regular.woff') format('woff'); }
+@font-face { font-family: 'Poppins'; font-weight: 700; font-display: swap; src: url('./assets/fonts/poppins-bold.woff') format('woff'); }
+@font-face { font-family: 'Anton'; font-weight: 400 700; font-display: swap; src: url('./assets/fonts/anton-regular.woff') format('woff'); }
+@font-face { font-family: 'Archivo Black'; font-weight: 400 700; font-display: swap; src: url('./assets/fonts/archivo-black-regular.woff') format('woff'); }
+@font-face { font-family: 'Gelasio'; font-weight: 400; font-display: swap; src: url('./assets/fonts/gelasio-regular.woff') format('woff'); }
+@font-face { font-family: 'Gelasio'; font-weight: 700; font-display: swap; src: url('./assets/fonts/gelasio-bold.woff') format('woff'); }
+@font-face { font-family: 'Comic Relief'; font-weight: 400; font-display: swap; src: url('./assets/fonts/comic-relief-regular.woff') format('woff'); }
+@font-face { font-family: 'Comic Relief'; font-weight: 700; font-display: swap; src: url('./assets/fonts/comic-relief-bold.woff') format('woff'); }
+
 /* Colours come from the VYRO mark: its charcoal ground and its gold. */
 @theme {
   --font-sans: 'Fira Sans', system-ui, sans-serif;
@@ -19,6 +31,7 @@
   --color-danger: #f0917f;
   --color-lane-text: #6b558f;
   --color-lane-overlay: #8a4f6d;
+  --color-lane-sticker: #96602f;
   --color-lane-video: #2f6f78;
   --color-lane-audio: #55753f;
 }

@@ -1,6 +1,7 @@
-import { AudioLines, Eye, EyeOff, Film, Layers, Lock, LockOpen, Type, Volume2, VolumeX } from 'lucide-react';
+import { AudioLines, Blend, Eye, EyeOff, Film, Layers, Lock, LockOpen, Plus, Type, Volume2, VolumeX } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { memo } from 'react';
+import { isPicture } from '../../core/source.ts';
 import { seek } from '../../engine/playback.ts';
 import { actions } from '../../store/editor.ts';
 import { ui } from '../../store/ui.ts';
@@ -8,7 +9,7 @@ import type { Track, TrackKind } from '../../types/project.ts';
 import { IconButton } from '../ui/controls.tsx';
 import { ClipBlock } from './ClipBlock.tsx';
 import type { ClipView } from './ClipBlock.tsx';
-import { pixelsToTicks, TRACK_HEIGHT } from './geometry.ts';
+import { pixelsToTicks, ticksToPixels, TRACK_HEIGHT } from './geometry.ts';
 import type { DragMode, Grab } from './useClipDrag.ts';
 
 const ICON: Record<TrackKind, LucideIcon> = { text: Type, overlay: Layers, video: Film, audio: AudioLines };
@@ -29,11 +30,22 @@ interface TrackRowProps {
   dragOffset: number;
 }
 
+/** Places on this track where a transition can go: two pictures that touch. */
+function cutsIn(views: ClipView[]): { id: string; at: number; active: boolean }[] {
+  const pictures = views.map(({ clip }) => clip).filter(isPicture);
+  const ends = new Set(pictures.map((clip) => clip.start + clip.duration));
+  return pictures.filter((clip) => ends.has(clip.start)).map((clip) => ({ id: clip.id, at: clip.start, active: clip.transition !== null }));
+}
+
 export const TrackRow = memo(function TrackRow({ track, clips, selectedClip, selected, zoom, headerWidth, contentWidth, compact, onGrab, justDragged, dragMode, dragOffset }: TrackRowProps) {
   const Icon = ICON[track.kind];
   const openTrack = () => {
     actions.select({ type: 'track', id: track.id });
     if (compact) ui.set({ sheet: 'properties' });
+  };
+  const openCut = (id: string) => {
+    actions.select({ type: 'clip', id });
+    ui.set({ panel: 'transitions', sheet: compact ? 'panel' : null });
   };
   return (
     <div role="group" aria-label={track.name} className="flex border-t border-line" style={{ height: TRACK_HEIGHT }}>
@@ -62,6 +74,14 @@ export const TrackRow = memo(function TrackRow({ track, clips, selectedClip, sel
       >
         {clips.map((view) => (
           <ClipBlock key={view.clip.id} view={view} color={COLOR[track.kind]} zoom={zoom} locked={track.locked} selected={view.clip.id === selectedClip} dragOffset={dragOffset} dragMode={dragMode} onGrab={onGrab} />
+        ))}
+        {!track.locked && !dragMode && cutsIn(clips).map(({ id, at, active }) => (
+          // Hidden beside a selected clip, where the trim handles need the space.
+          clips.some(({ clip }) => clip.id === selectedClip && (clip.start === at || clip.start + clip.duration === at)) ? null : (
+            <button key={id} type="button" aria-label={active ? 'Change transition' : 'Add transition'} data-tip={active ? 'Change transition' : 'Add transition'} onClick={() => openCut(id)} style={{ left: ticksToPixels(at, zoom) }} className={`absolute top-1/2 z-[6] grid size-5 -translate-1/2 place-items-center rounded-[4px] border border-stage pointer-coarse:size-7 ${active ? 'bg-gold text-stage' : 'bg-ink text-stage hover:bg-glow'}`}>
+              {active ? <Blend size={12} aria-hidden /> : <Plus size={12} aria-hidden />}
+            </button>
+          )
         ))}
       </div>
     </div>

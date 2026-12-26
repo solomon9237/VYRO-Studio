@@ -4,7 +4,7 @@
  *
  * All times are whole "ticks" (see core/time.ts), never floating-point seconds.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export type AspectId = '9:16' | '16:9' | '1:1' | '4:5' | 'custom';
 export type FrameRate = 24 | 25 | 30 | 60;
@@ -46,9 +46,32 @@ interface ClipBase {
   duration: number;
 }
 
-interface VisualClip extends ClipBase {
-  transform: Transform;
+export type AnimationKind = 'none' | 'fade' | 'zoom' | 'pop' | 'slide-up' | 'slide-down' | 'slide-left' | 'slide-right';
+
+/** How a clip arrives and leaves. */
+export interface ClipAnimation {
+  in: AnimationKind;
+  inTicks: number;
+  out: AnimationKind;
+  outTicks: number;
 }
+
+/** The whole transform at one moment, counted in ticks from the start of the clip. */
+export interface Keyframe extends Transform {
+  at: number;
+}
+
+interface VisualClip extends ClipBase {
+  /** Used while there are no keyframes. */
+  transform: Transform;
+  /** In order of time. Trimming can leave some outside the clip, so that they return if it is extended. */
+  keyframes: Keyframe[];
+  animation: ClipAnimation;
+}
+
+export type FontId = 'fira' | 'montserrat' | 'poppins' | 'anton' | 'archivo' | 'gelasio' | 'comic';
+/** How the words of a text clip appear over time. */
+export type Reveal = 'none' | 'type' | 'words' | 'highlight';
 
 export interface TextClip extends VisualClip {
   kind: 'text';
@@ -59,6 +82,22 @@ export interface TextClip extends VisualClip {
   bold: boolean;
   italic: boolean;
   align: TextAlign;
+  font: FontId;
+  background: string | null;
+  outline: string | null;
+  shadow: boolean;
+  reveal: Reveal;
+  /** Colour of the current word when words are highlighted. */
+  accent: string;
+  /** Captions share a look and are listed in the captions panel. */
+  caption: boolean;
+}
+
+export interface StickerClip extends VisualClip {
+  kind: 'sticker';
+  /** A shape name from engine/stickers.ts, or an emoji. */
+  symbol: string;
+  tint: string;
 }
 
 /** Amounts cut from each side, as a fraction of the picture. */
@@ -76,10 +115,36 @@ export interface ColorAdjust {
   saturation: number;
 }
 
+export type FilterId = 'none' | 'cinematic' | 'mono' | 'noir' | 'vintage' | 'warm' | 'cool' | 'vivid' | 'faded';
+
+export interface Filter {
+  id: FilterId;
+  /** From 0 to 100. */
+  strength: number;
+}
+
+/** Each from 0 to 100. */
+export interface Effects {
+  blur: number;
+  sharpen: number;
+  vignette: number;
+}
+
+export type TransitionKind = 'fade' | 'dissolve' | 'slide' | 'wipe' | 'zoom' | 'blur';
+
+export interface Transition {
+  kind: TransitionKind;
+  duration: number;
+}
+
 interface PictureClip extends VisualClip {
   mediaId: string;
   crop: Crop;
   color: ColorAdjust;
+  filter: Filter;
+  effects: Effects;
+  /** Plays across the cut with the clip directly before this one, if there is one. */
+  transition: Transition | null;
 }
 
 /** A clip that plays part of a file, from sourceStart for duration × speed. */
@@ -110,7 +175,7 @@ export interface AudioClip extends ClipBase, TimedSource {
 }
 
 export type MediaClip = VideoClip | ImageClip | AudioClip;
-export type Clip = TextClip | MediaClip;
+export type Clip = TextClip | StickerClip | MediaClip;
 
 /** Facts about an imported file. The file itself is stored separately under the same id. */
 export interface MediaAsset {

@@ -1,6 +1,7 @@
 import { Copy, Magnet, Plus, Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clipName, findClip, isClipLocked, projectDuration } from '../../core/operations.ts';
+import { hasFile } from '../../core/source.ts';
 import { TRACK_LABEL } from '../../core/project.ts';
 import { toSeconds, TICKS_PER_SECOND } from '../../core/time.ts';
 import { playback } from '../../engine/playback.ts';
@@ -45,8 +46,8 @@ export function Timeline({ compact }: { compact: boolean }) {
   const contentWidth = Math.max(viewWidth - headerWidth, ticksToPixels(Math.max(duration, 40 * TICKS_PER_SECOND) + TAIL, zoom));
   const clipsByTrack = useMemo(() => {
     const view = (clip: Clip): ClipView => {
-      const file = clip.kind === 'text' ? undefined : files[clip.mediaId];
-      return { clip, name: clipName(project, clip), missing: clip.kind !== 'text' && !file, thumbnailUrl: clip.kind === 'audio' ? null : (file?.thumbnailUrl ?? null), peaks: clip.kind === 'text' ? undefined : peaks[clip.mediaId] };
+      const file = hasFile(clip) ? files[clip.mediaId] : undefined;
+      return { clip, name: clipName(project, clip), missing: hasFile(clip) && !file, thumbnailUrl: clip.kind === 'audio' ? null : (file?.thumbnailUrl ?? null), peaks: hasFile(clip) ? peaks[clip.mediaId] : undefined };
     };
     // A clip in hand stays in the row where the drag began and is shifted into place.
     // Moving it between rows would recreate its element and break the touch.

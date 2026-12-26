@@ -1,6 +1,13 @@
-import type { AudioClip, CanvasSettings, Clip, ColorAdjust, Crop, MediaAsset, Project, TextClip, Track, TrackKind, Transform } from '../types/project.ts';
+import type {
+  AudioClip, CanvasSettings, Clip, ClipAnimation, ColorAdjust, Crop, Effects, Filter, MediaAsset, Project, StickerClip, TextClip, Track,
+  TrackKind, Transform, Transition,
+} from '../types/project.ts';
 import { createId, createTrack } from './project.ts';
-import { isReversed, isTimed, MAX_SPEED, MIN_SPEED, NEUTRAL_COLOR, NO_CROP } from './source.ts';
+import { hasFile, isPicture, isReversed, isTimed, MAX_SPEED, MIN_SPEED, NEUTRAL_COLOR, NO_CROP } from './source.ts';
+import { clipBefore } from './transitions.ts';
+import { CENTRED, NO_ANIMATION, NO_EFFECTS, NO_FILTER, PLAIN_TEXT, transformAt, withoutTime } from './visual.ts';
+import type { VisibleClip } from './visual.ts';
+import type { Line } from './captions.ts';
 import { floorToFrame, snapToFrame, ticksPerFrame, TICKS_PER_SECOND } from './time.ts';
 
 /**
@@ -12,7 +19,7 @@ export const DEFAULT_CLIP_TICKS = 3 * TICKS_PER_SECOND;
 export const IMAGE_CLIP_TICKS = 5 * TICKS_PER_SECOND;
 const OVERLAY_SCALE = 0.45;
 
-export type TextStyle = Pick<TextClip, 'text' | 'fontSize' | 'bold'> & { y: number };
+export type TextStyle = Pick<TextClip, 'text' | 'fontSize' | 'bold'> & Partial<Omit<TextClip, 'id' | 'kind' | 'trackId' | 'start' | 'duration' | 'transform'>> & { y: number };
 export type TextPatch = Partial<Omit<TextClip, 'id' | 'kind' | 'trackId' | 'start' | 'duration' | 'transform'>>;
 
 export const projectDuration = (project: Project): number =>
@@ -28,7 +35,9 @@ export const findAsset = (project: Project, id: string): MediaAsset | undefined 
   project.media.find((asset) => asset.id === id);
 
 export const clipName = (project: Project, clip: Clip): string =>
-  clip.kind === 'text' ? clip.text.replaceAll('\n', ' ') || 'Empty text' : (findAsset(project, clip.mediaId)?.name ?? 'Missing file');
+  hasFile(clip)
+    ? (findAsset(project, clip.mediaId)?.name ?? 'Missing file')
+    : clip.kind === 'sticker' ? clip.symbol.charAt(0).toUpperCase() + clip.symbol.slice(1) : clip.text.replaceAll('\n', ' ') || 'Empty text';
 
 export const isClipLocked = (project: Project, clip: Clip): boolean =>
   findTrack(project, clip.trackId)?.locked ?? false;
@@ -49,23 +58,28 @@ function roomyTrack(project: Project, kind: TrackKind, start: number, duration: 
   return { trackId: withTrack.trackId, tracks: withTrack.project.tracks };
 }
 
-export function addTextClip(project: Project, at: number, style: TextStyle): { project: Project; clipId: string } {
-  const start = snapToFrame(at, project.frameRate);
-  const { trackId, tracks } = roomyTrack(project, 'text', start, DEFAULT_CLIP_TICKS);
-  const clip: TextClip = {
+function createTextClip(trackId: string, start: number, duration: number, { y, ...style }: TextStyle): TextClip {
+  return {
+    ...PLAIN_TEXT,
+    italic: false,
+    color: '#ffffff',
+    align: 'center',
+    keyframes: [],
+    animation: NO_ANIMATION,
+    ...style,
     id: createId(),
     kind: 'text',
     trackId,
     start,
-    duration: DEFAULT_CLIP_TICKS,
-    transform: { x: 0, y: style.y, scale: 1, rotation: 0, opacity: 1 },
-    text: style.text,
-    fontSize: style.fontSize,
-    bold: style.bold,
-    italic: false,
-    color: '#ffffff',
-    align: 'center',
+    duration,
+    transform: { ...CENTRED, y },
   };
+}
+
+export function addTextClip(project: Project, at: number, style: TextStyle): { project: Project; clipId: string } {
+  const start = snapToFrame(at, project.frameRate);
+  const { trackId, tracks } = roomyTrack(project, 'text', start, DEFAULT_CLIP_TICKS);
+  const clip = createTextClip(trackId, start, DEFAULT_CLIP_TICKS, style);
   return { project: { ...project, tracks, clips: [...project.clips, clip] }, clipId: clip.id };
 }
 
@@ -78,7 +92,10 @@ function createMediaClip(asset: MediaAsset, trackId: string, start: number, dura
   const base = { id: createId(), trackId, start, duration, mediaId: asset.id };
   const transform = { x: 0, y: 0, scale, rotation: 0, opacity: 1 };
   const sound = { sourceStart: 0, speed: 1, volume: 1, fadeIn: 0, fadeOut: 0 };
-  const picture = { transform, crop: NO_CROP, color: NEUTRAL_COLOR };
+  const picture = {
+    transform, keyframes: [], animation: NO_ANIMATION, crop: NO_CROP, color: NEUTRAL_COLOR,
+    filter: NO_FILTER, effects: NO_EFFECTS, transition: null,
+  };
   if (asset.kind === 'audio') return { ...base, ...sound, kind: 'audio' };
   if (asset.kind === 'image') return { ...base, ...picture, kind: 'image' };
   return { ...base, ...sound, ...picture, kind: 'video', reversed: false };
@@ -112,6 +129,73 @@ export function addMediaClip(project: Project, at: number, assetId: string, over
   return { project: { ...project, tracks: target.tracks, clips: [...project.clips, clip] }, clipId: clip.id };
 }
 
+/** Stickers go on an overlay track at the playhead. */
+export function addSticker(project: Project, at: number, symbol: string): { project: Project; clipId: string } {
+  const start = snapToFrame(at, project.frameRate);
+  const { trackId, tracks } = roomyTrack(project, 'overlay', start, DEFAULT_CLIP_TICKS);
+  const clip: StickerClip = {
+    id: createId(), kind: 'sticker', trackId, start, duration: DEFAULT_CLIP_TICKS,
+    transform: CENTRED, keyframes: [], animation: { ...NO_ANIMATION, in: 'pop' }, symbol, tint: '#ffd34d',
+  };
+  return { project: { ...project, tracks, clips: [...project.clips, clip] }, clipId: clip.id };
+}
+
+/** Captions in order of time. */
+export const captionsOf = (project: Project): TextClip[] =>
+  project.clips.filter((clip): clip is TextClip => clip.kind === 'text' && clip.caption).sort((a, b) => a.start - b.start);
+
+export const CAPTIONS_TRACK = 'Captions';
+
+/** Adds captions together on one track, matching the look of any already there. */
+export function addCaptions(project: Project, lines: Line[], style: TextStyle): Project {
+  const frame = ticksPerFrame(project.frameRate);
+  const placed: { start: number; duration: number; text: string }[] = [];
+  for (const line of [...lines].sort((a, b) => a.start - b.start)) {
+    const previous = placed.at(-1);
+    const start = Math.max(snapToFrame(line.start, project.frameRate), previous ? previous.start + previous.duration : 0);
+    const end = snapToFrame(line.start + line.duration, project.frameRate);
+    placed.push({ text: line.text, start, duration: Math.max(frame, end - start) });
+  }
+  if (placed.length === 0) return project;
+
+  const existing = captionsOf(project).at(0);
+  const usable = project.tracks.find((track) => track.id === existing?.trackId && !track.locked);
+  let tracks = project.tracks;
+  let trackId = usable?.id;
+  if (!trackId || placed.some((line) => !isFree(project, trackId as string, line.start, line.duration))) {
+    const added = addTrack(project, 'text');
+    trackId = added.trackId;
+    tracks = added.project.tracks.map((track) => (track.id === added.trackId ? { ...track, name: CAPTIONS_TRACK } : track));
+  }
+  const look = existing ? captionLook(existing) : style;
+  const id = trackId;
+  const clips = placed.map(({ text, start, duration }) => {
+    const clip = createTextClip(id, start, duration, { ...style, ...look, text, caption: true, y: existing?.transform.y ?? style.y });
+    return existing ? { ...clip, transform: existing.transform } : clip;
+  });
+  return { ...project, tracks, clips: [...project.clips, ...clips] };
+}
+
+const captionLook = ({ fontSize, color, bold, italic, align, font, background, outline, shadow, reveal, accent, animation }: TextClip) =>
+  ({ fontSize, color, bold, italic, align, font, background, outline, shadow, reveal, accent, animation });
+
+/** Restyles every caption that is not on a locked track. */
+export function styleCaptions(project: Project, patch: TextPatch, transform?: Transform): Project {
+  const targets = new Set(captionsOf(project).filter((clip) => !isClipLocked(project, clip)).map((clip) => clip.id));
+  if (targets.size === 0) return project;
+  const { text: _, caption: __, ...look } = patch;
+  return {
+    ...project,
+    clips: project.clips.map((clip) => (clip.kind === 'text' && targets.has(clip.id) ? { ...clip, ...look, transform: transform ?? clip.transform } : clip)),
+  };
+}
+
+/** Gives every caption the look and position of this one. */
+export function copyCaptionLook(project: Project, id: string): Project {
+  const clip = findClip(project, id);
+  return clip?.kind === 'text' && clip.caption ? styleCaptions(project, captionLook(clip), clip.transform) : project;
+}
+
 export const addAsset = (project: Project, asset: MediaAsset): Project => ({ ...project, media: [...project.media, asset] });
 
 export function updateAsset(project: Project, id: string, patch: Partial<Omit<MediaAsset, 'id' | 'kind'>>): Project {
@@ -120,7 +204,7 @@ export function updateAsset(project: Project, id: string, patch: Partial<Omit<Me
   return { ...project, media: project.media.map((other) => (other.id === id ? { ...other, ...patch } : other)) };
 }
 
-const usesAsset = (clip: Clip, id: string): boolean => clip.kind !== 'text' && clip.mediaId === id;
+const usesAsset = (clip: Clip, id: string): boolean => hasFile(clip) && clip.mediaId === id;
 
 export const clipsUsing = (project: Project, assetId: string): Clip[] => project.clips.filter((clip) => usesAsset(clip, assetId));
 
@@ -147,11 +231,52 @@ export function updateText(project: Project, id: string, patch: TextPatch): Proj
   return replaceClip(project, { ...clip, ...patch });
 }
 
-export function updateTransform(project: Project, id: string, patch: Partial<Transform>): Project {
+/** The keyframe time for a moment of the project, kept inside the clip. */
+const keyframeTime = (project: Project, clip: Clip, tick: number): number =>
+  Math.max(0, Math.min(clip.duration - ticksPerFrame(project.frameRate), snapToFrame(tick - clip.start, project.frameRate)));
+
+const putKeyframe = (clip: VisibleClip, at: number, transform: Transform) =>
+  [...clip.keyframes.filter((keyframe) => keyframe.at !== at), { ...transform, at }].sort((a, b) => a.at - b.at);
+
+/** Changes position and size. Once a clip has keyframes, the change is recorded at this moment. */
+export function updateTransform(project: Project, id: string, patch: Partial<Transform>, tick = 0): Project {
   const clip = findClip(project, id);
-  if (!clip || clip.kind === 'audio' || isClipLocked(project, clip) || !changes(clip.transform, patch)) return project;
-  return replaceClip(project, { ...clip, transform: { ...clip.transform, ...patch } });
+  if (!clip || clip.kind === 'audio' || isClipLocked(project, clip)) return project;
+  if (clip.keyframes.length === 0) {
+    return changes(clip.transform, patch) ? replaceClip(project, { ...clip, transform: { ...clip.transform, ...patch } }) : project;
+  }
+  const at = keyframeTime(project, clip, tick);
+  const current = transformAt(clip, clip.start + at);
+  if (!changes(current, patch)) return project;
+  return replaceClip(project, { ...clip, keyframes: putKeyframe(clip, at, { ...current, ...patch }) });
 }
+
+export const hasKeyframe = (project: Project, clip: VisibleClip, tick: number): boolean =>
+  clip.keyframes.some((keyframe) => keyframe.at === keyframeTime(project, clip, tick));
+
+/** Adds a keyframe at this moment, or removes the one there. */
+export function toggleKeyframe(project: Project, id: string, tick: number): Project {
+  const clip = findClip(project, id);
+  if (!clip || clip.kind === 'audio' || isClipLocked(project, clip)) return project;
+  const at = keyframeTime(project, clip, tick);
+  const existing = clip.keyframes.find((keyframe) => keyframe.at === at);
+  if (!existing) return replaceClip(project, { ...clip, keyframes: putKeyframe(clip, at, transformAt(clip, clip.start + at)) });
+  const keyframes = clip.keyframes.filter((keyframe) => keyframe !== existing);
+  // Without its last keyframe the clip stays where that one put it.
+  return replaceClip(project, { ...clip, keyframes, transform: keyframes.length === 0 ? withoutTime(existing) : clip.transform });
+}
+
+/** Stops all movement, leaving the clip where it is at this moment. */
+export function clearKeyframes(project: Project, id: string, tick: number): Project {
+  const clip = findClip(project, id);
+  if (!clip || clip.kind === 'audio' || clip.keyframes.length === 0 || isClipLocked(project, clip)) return project;
+  return replaceClip(project, { ...clip, transform: transformAt(clip, tick), keyframes: [] });
+}
+
+const shiftKeyframes = <T extends Clip>(clip: T, change: (at: number) => number): T =>
+  clip.kind === 'audio' || clip.keyframes.length === 0
+    ? clip
+    : { ...clip, keyframes: clip.keyframes.map((keyframe) => ({ ...keyframe, at: Math.round(change(keyframe.at)) })) };
 
 /** How much further a clip could reach at each end before its file runs out. */
 function spare(project: Project, clip: Clip): { before: number; after: number } {
@@ -164,7 +289,9 @@ function spare(project: Project, clip: Clip): { before: number; after: number } 
 }
 
 /** Changes where a clip starts and ends while every moment that remains keeps its place. */
-function resize(clip: Clip, start: number, duration: number): Clip {
+function resize(original: Clip, start: number, duration: number): Clip {
+  // Keyframes stay at the same moments of the project when the start is cut.
+  const clip = shiftKeyframes(original, (at) => at + original.start - start);
   if (!isTimed(clip)) return { ...clip, start, duration };
   const cut = isReversed(clip) ? clip.start + clip.duration - (start + duration) : start - clip.start;
   return { ...clip, start, duration, sourceStart: Math.max(0, Math.round(clip.sourceStart + cut * clip.speed)) };
@@ -189,7 +316,11 @@ export function setClipTiming(project: Project, id: string, timing: { start?: nu
   return replaceClip(project, resize({ ...clip, start }, start, duration));
 }
 
-export interface MediaPatch {
+export interface ClipPatch {
+  animation?: ClipAnimation;
+  filter?: Filter;
+  effects?: Effects;
+  tint?: string;
   volume?: number;
   fadeIn?: number;
   fadeOut?: number;
@@ -198,10 +329,10 @@ export interface MediaPatch {
   reversed?: boolean;
 }
 
-/** Changes sound and picture settings. Settings a clip does not have are ignored. */
-export function updateMedia(project: Project, id: string, patch: MediaPatch): Project {
+/** Changes sound, picture and animation settings. Settings a clip does not have are ignored. */
+export function updateClip(project: Project, id: string, patch: ClipPatch): Project {
   const clip = findClip(project, id);
-  if (!clip || clip.kind === 'text' || isClipLocked(project, clip)) return project;
+  if (!clip || isClipLocked(project, clip)) return project;
   const known = Object.fromEntries(Object.entries(patch).filter(([key]) => key in clip)) as Partial<Clip>;
   return changes(clip, known) ? replaceClip(project, { ...clip, ...known } as Clip) : project;
 }
@@ -225,7 +356,7 @@ export function setSpeed(project: Project, id: string, speed: number): Project {
   const nextStart = Math.min(Infinity, ...project.clips.filter(isLater).map((other) => other.start));
   const shift = Math.max(0, clip.start + duration - nextStart);
   const clips = project.clips.map((other) => {
-    if (other.id === id) return { ...clip, speed: next, duration };
+    if (other.id === id) return { ...shiftKeyframes(clip, (at) => (at * clip.speed) / next), speed: next, duration };
     return shift > 0 && isLater(other) ? { ...other, start: other.start + shift } : other;
   });
   return { ...project, clips };
@@ -245,7 +376,7 @@ export function separateSound(project: Project, id: string): { project: Project;
 /** The clip that directly continues this one, as after a split, or undefined. */
 export function continuation(project: Project, id: string): Clip | undefined {
   const clip = findClip(project, id);
-  if (!clip || clip.kind === 'text') return undefined;
+  if (!clip || !hasFile(clip)) return undefined;
   const next = project.clips.find((other) => other.trackId === clip.trackId && other.start === clip.start + clip.duration);
   if (!next || next.kind !== clip.kind || next.mediaId !== clip.mediaId) return undefined;
   if (!isTimed(clip) || !isTimed(next)) return next;
@@ -261,7 +392,9 @@ export function joinNext(project: Project, id: string): Project {
   const next = continuation(project, id);
   if (!clip || !next || isClipLocked(project, clip)) return project;
   const joined = resize(clip, clip.start, clip.duration + next.duration);
-  const whole = isTimed(joined) && isTimed(next) ? { ...joined, fadeOut: next.fadeOut } : joined;
+  if (isTimed(joined) && isTimed(next)) joined.fadeOut = next.fadeOut;
+  if (joined.kind !== 'audio' && next.kind !== 'audio') joined.animation = { ...joined.animation, out: next.animation.out, outTicks: next.animation.outTicks };
+  const whole = joined;
   return { ...project, clips: project.clips.filter((other) => other.id !== next.id).map((other) => (other.id === id ? whole : other)) };
 }
 
@@ -278,6 +411,7 @@ export function duplicateClip(project: Project, id: string): { project: Project;
   const start = clip.start + clip.duration;
   const { trackId, tracks } = roomyTrack(project, findTrack(project, clip.trackId)?.kind ?? 'video', start, clip.duration, clip.trackId);
   const copy: Clip = { ...clip, id: createId(), trackId, start };
+  if (isPicture(copy)) copy.transition = null;
   return { project: { ...project, tracks, clips: [...project.clips, copy] }, clipId: copy.id };
 }
 
@@ -315,7 +449,7 @@ export function updateCanvas(project: Project, patch: Partial<CanvasSettings>): 
 
 const ACCEPTS: Record<TrackKind, Clip['kind'][]> = {
   text: ['text'],
-  overlay: ['video', 'image'],
+  overlay: ['video', 'image', 'sticker'],
   video: ['video', 'image'],
   audio: ['audio'],
 };
@@ -377,6 +511,9 @@ export function splitClip(project: Project, id: string, at: number): { project: 
   // A fade belongs to the outer ends, not to the cut.
   if (isTimed(left)) left.fadeOut = 0;
   if (isTimed(right)) right.fadeIn = 0;
+  if (left.kind !== 'audio') left.animation = { ...left.animation, out: 'none' };
+  if (right.kind !== 'audio') right.animation = { ...right.animation, in: 'none' };
+  if (isPicture(right)) right.transition = null;
   const shortened = replaceClip(project, left);
   return { project: { ...shortened, clips: [...shortened.clips, right] }, clipId: right.id };
 }
@@ -413,4 +550,19 @@ export function shiftTrack(project: Project, id: string, by: -1 | 1): Project {
   const other = project.tracks[index + by];
   if (!track || !other || (track.kind === 'audio') !== (other.kind === 'audio')) return project;
   return { ...project, tracks: project.tracks.with(index, other).with(index + by, track) };
+}
+
+/** Sets or removes the transition on the cut before a clip. */
+export function setTransition(project: Project, id: string, transition: Transition | null): Project {
+  const clip = findClip(project, id);
+  if (!clip || !isPicture(clip) || isClipLocked(project, clip) || !clipBefore(project, clip)) return project;
+  const same = clip.transition?.kind === transition?.kind && clip.transition?.duration === transition?.duration;
+  return same ? project : replaceClip(project, { ...clip, transition });
+}
+
+/** Uses one transition on every cut of a track. */
+export function setAllTransitions(project: Project, trackId: string, transition: Transition | null): Project {
+  return project.clips
+    .filter((clip) => clip.trackId === trackId)
+    .reduce((current, clip) => setTransition(current, clip.id, transition), project);
 }

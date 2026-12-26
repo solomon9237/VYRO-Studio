@@ -148,6 +148,28 @@ export function Segmented<T extends string | number>({ label, value, options, on
   );
 }
 
+export function Select<T extends string>({ label, value, options, onChange, disabled }: {
+  label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; disabled?: boolean;
+}) {
+  return (
+    <select aria-label={label} value={value} disabled={disabled} onChange={(event) => { onChange(event.target.value as T); event.target.blur(); }} className="h-8 min-w-32 rounded-md bg-raised px-2 text-sm disabled:opacity-50 pointer-coarse:h-10">
+      {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+    </select>
+  );
+}
+
+/** A colour that can be switched off. */
+export function OptionalColor({ label, value, fallback, onChange, disabled }: {
+  label: string; value: string | null; fallback: string; onChange: (value: string | null) => void; disabled?: boolean;
+}) {
+  return (
+    <div>
+      <Toggle label={label} checked={value !== null} disabled={disabled} onChange={(on) => onChange(on ? fallback : null)} />
+      {value !== null && <ColorField label={`${label} colour`} value={value} disabled={disabled} onChange={onChange} />}
+    </div>
+  );
+}
+
 export function ColorField({ label, value, onChange, disabled }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean }) {
   return (
     <Row label={label}>

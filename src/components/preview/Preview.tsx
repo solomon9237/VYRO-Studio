@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { drawFrame, loadCanvasFonts } from '../../engine/compositor.ts';
+import { drawFrame, loadFonts } from '../../engine/compositor.ts';
 import { onPictureReady, pictureFor } from '../../engine/media/mediaEngine.ts';
 import { playback } from '../../engine/playback.ts';
 import { useStore } from '../../store/createStore.ts';
@@ -36,8 +36,13 @@ function Stage() {
     };
     const schedule = () => { request ||= requestAnimationFrame(draw); };
     draw();
-    void loadCanvasFonts().then(schedule);
-    const stopEditor = editor.subscribe(schedule);
+    // Text drawn before its font arrives would keep the wrong one.
+    const drawWithFonts = () => {
+      schedule();
+      void loadFonts(getProject()).then((isNew) => isNew && schedule());
+    };
+    drawWithFonts();
+    const stopEditor = editor.subscribe(drawWithFonts);
     const stopPlayback = playback.subscribe(schedule);
     const stopPictures = onPictureReady(schedule);
     return () => {

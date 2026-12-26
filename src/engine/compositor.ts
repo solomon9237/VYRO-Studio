@@ -1,16 +1,36 @@
-import type { Clip, MediaAsset, Project, TextClip } from '../types/project.ts';
-import { croppedSize, isNeutral } from '../core/source.ts';
-import { adjustColor } from './effects/colorPass.ts';
-import { wrapText } from './textLayout.ts';
+import { FONTS } from '../core/fonts.ts';
+import { croppedSize } from '../core/source.ts';
+import { joinsOf } from '../core/transitions.ts';
+import type { Join, PictureClipLike } from '../core/transitions.ts';
+import { motionAt } from '../core/visual.ts';
+import type { VisibleClip } from '../core/visual.ts';
+import type { Clip, MediaAsset, Project, StickerClip } from '../types/project.ts';
+import { drawText } from './drawText.ts';
+import { applyLook, isPlain } from './effects/lookPass.ts';
+import { EMOJI_FONT, SHAPES } from './stickers.ts';
 
-type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+export type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-export const CANVAS_FONT = 'Fira Sans';
 /** Supplies the current picture for a video or image clip, or null if it is not ready. */
 export type PictureSource = (clip: Clip) => CanvasImageSource | null;
 
-const TEXT_WIDTH = 0.88;
-const LINE_HEIGHT = 1.15;
+/** Changes a transition makes to a clip for one frame. dx and dy are fractions of the canvas. */
+interface Shift {
+  opacity?: number;
+  dx?: number;
+  zoom?: number;
+  blur?: number;
+  skipIn?: boolean;
+  skipOut?: boolean;
+}
+
+interface Scene {
+  project: Project;
+  tick: number;
+  picture: PictureSource;
+  /** Output size divided by project size. 0.5 is a half-size preview. */
+  scale: number;
+}
 
 /** Clips on screen at this tick, ordered back to front. */
 export function visibleClips(project: Project, tick: number): Clip[] {
@@ -25,45 +45,138 @@ export function visibleClips(project: Project, tick: number): Clip[] {
 /**
  * Draws one frame. This is the only place that turns a project into pixels:
  * the preview and the export both call it, so they cannot disagree.
- * `scale` is output size divided by project size (0.5 is a half-size preview).
  */
 export function drawFrame(ctx: Context, project: Project, tick: number, picture: PictureSource, scale = 1): void {
   const { width, height, background } = project.canvas;
+  const scene: Scene = { project, tick, picture, scale };
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.globalAlpha = 1;
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, width, height);
 
+  const joins = joinsOf(project).filter((join) => join.start <= tick && tick < join.end);
   for (const clip of visibleClips(project, tick)) {
     if (clip.kind === 'audio') continue;
-    const { x, y, scale: zoom, rotation, opacity } = clip.transform;
-    ctx.save();
-    ctx.globalAlpha = opacity;
-    ctx.translate(width * (0.5 + x), height * (0.5 + y));
-    ctx.rotate((rotation * Math.PI) / 180);
-    ctx.scale(zoom, zoom);
-    if (clip.kind === 'text') {
-      drawText(ctx, clip, width, height);
-    } else {
-      const source = picture(clip);
-      const asset = project.media.find((item) => item.id === clip.mediaId);
-      if (source && asset) {
-        const fit = containSize(croppedSize(asset, clip.crop), width, height);
-        // The picture can be smaller than its file, so crop by fraction rather than by pixel.
-        const natural = sizeOf(source);
-        const visible = croppedSize(natural, clip.crop);
-        const detail = Math.min(1, (fit.width * zoom * scale) / visible.width);
-        const image = isNeutral(clip.color) ? source : adjustColor(source, natural, detail, clip.color);
-        const ratio = sizeOf(image).width / natural.width;
-        ctx.drawImage(
-          image,
-          natural.width * clip.crop.left * ratio, natural.height * clip.crop.top * ratio, visible.width * ratio, visible.height * ratio,
-          -fit.width / 2, -fit.height / 2, fit.width, fit.height,
-        );
-      }
-    }
-    ctx.restore();
+    const join = joins.find(({ from, to }) => from.id === clip.id || to.id === clip.id);
+    if (join) drawJoin(ctx, scene, join);
+    else drawClip(ctx, scene, clip);
   }
+}
+
+function drawClip(ctx: Context, { project, tick, picture, scale }: Scene, clip: VisibleClip, shift: Shift = {}): void {
+  const { width, height } = project.canvas;
+  const motion = motionAt(clip, tick, { in: shift.skipIn, out: shift.skipOut });
+  const opacity = motion.opacity * (shift.opacity ?? 1);
+  const zoom = motion.scale * (shift.zoom ?? 1);
+  if (opacity <= 0 || zoom <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = opacity;
+  ctx.translate(width * (0.5 + motion.x + (shift.dx ?? 0)), height * (0.5 + motion.y));
+  ctx.rotate((motion.rotation * Math.PI) / 180);
+  ctx.scale(zoom, zoom);
+  if (clip.kind === 'text') drawText(ctx, clip, width, height, tick, zoom * scale);
+  else if (clip.kind === 'sticker') drawSticker(ctx, clip, Math.min(width, height));
+  else drawPicture(ctx, project, clip, picture(clip), zoom * scale, shift.blur ?? 0);
+  ctx.restore();
+}
+
+function drawPicture(ctx: Context, project: Project, clip: PictureClipLike, source: CanvasImageSource | null, pixels: number, extraBlur: number): void {
+  const asset = project.media.find((item) => item.id === clip.mediaId);
+  if (!source || !asset) return;
+  const { crop, color, filter } = clip;
+  const effects = extraBlur ? { ...clip.effects, blur: Math.min(100, clip.effects.blur + extraBlur) } : clip.effects;
+  const fit = containSize(croppedSize(asset, crop), project.canvas.width, project.canvas.height);
+  // The picture can be smaller than its file, so crop by fraction rather than by pixel.
+  const natural = sizeOf(source);
+  const visible = croppedSize(natural, crop);
+  const look = { color, filter, effects, crop };
+  const detail = Math.min(1, (fit.width * pixels) / visible.width);
+  const image = isPlain(look) ? source : applyLook(source, natural, detail, look);
+  const { width, height } = sizeOf(image);
+  ctx.drawImage(
+    image,
+    width * crop.left, height * crop.top, width * (1 - crop.left - crop.right), height * (1 - crop.top - crop.bottom),
+    -fit.width / 2, -fit.height / 2, fit.width, fit.height,
+  );
+}
+
+const STICKER_SIZE = 0.35;
+
+function drawSticker(ctx: Context, { symbol, tint }: StickerClip, side: number): void {
+  const size = side * STICKER_SIZE;
+  const shape = SHAPES[symbol];
+  if (shape) {
+    ctx.scale(size / 100, size / 100);
+    ctx.translate(-50, -50);
+    ctx.fillStyle = tint;
+    ctx.fill(new Path2D(shape.path), 'evenodd');
+    return;
+  }
+  ctx.font = `${size * 0.8}px ${EMOJI_FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(symbol, 0, 0);
+}
+
+const smooth = (p: number): number => p * p * (3 - 2 * p);
+let layer: HTMLCanvasElement | null = null;
+
+function drawJoin(ctx: Context, scene: Scene, { from, to, kind, start, end }: Join): void {
+  const { width, height } = scene.project.canvas;
+  const p = (scene.tick - start) / (end - start);
+  const eased = smooth(p);
+  const outgoing = (target: Context, shift: Shift) => drawClip(target, scene, from, { ...shift, skipOut: true });
+  const incoming = (target: Context, shift: Shift) => drawClip(target, scene, to, { ...shift, skipIn: true });
+  const inside = (x: number, w: number, draw: () => void) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, 0, w, height);
+    ctx.clip();
+    draw();
+    ctx.restore();
+  };
+
+  switch (kind) {
+    case 'fade':
+      if (p < 0.5) outgoing(ctx, { opacity: 1 - p * 2 });
+      else incoming(ctx, { opacity: p * 2 - 1 });
+      break;
+    case 'slide':
+      outgoing(ctx, { dx: -eased });
+      incoming(ctx, { dx: 1 - eased });
+      break;
+    case 'wipe':
+      inside(width * eased, width * (1 - eased), () => outgoing(ctx, {}));
+      inside(0, width * eased, () => incoming(ctx, {}));
+      break;
+    case 'dissolve':
+      blend(ctx, scene, eased, (c, opacity) => outgoing(c, { opacity }), (c, opacity) => incoming(c, { opacity }));
+      break;
+    case 'zoom':
+      blend(ctx, scene, eased, (c, opacity) => outgoing(c, { opacity, zoom: 1 + eased * 0.7 }), (c, opacity) => incoming(c, { opacity, zoom: 0.6 + eased * 0.4 }));
+      break;
+    case 'blur':
+      blend(ctx, scene, eased, (c, opacity) => outgoing(c, { opacity, blur: Math.min(1, p * 2) * 70 }), (c, opacity) => incoming(c, { opacity, blur: Math.min(1, (1 - p) * 2) * 70 }));
+      break;
+  }
+}
+
+/** Mixes two pictures by adding their light, so brightness stays even all the way through. */
+function blend(ctx: Context, { project, scale }: Scene, amount: number, first: (c: Context, opacity: number) => void, second: (c: Context, opacity: number) => void): void {
+  layer ??= document.createElement('canvas');
+  layer.width = Math.round(project.canvas.width * scale);
+  layer.height = Math.round(project.canvas.height * scale);
+  const mixer = layer.getContext('2d');
+  if (!mixer) return;
+  mixer.setTransform(scale, 0, 0, scale, 0, 0);
+  first(mixer, 1 - amount);
+  mixer.globalCompositeOperation = 'lighter';
+  second(mixer, amount);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(layer, 0, 0);
+  ctx.restore();
 }
 
 type Size = Pick<MediaAsset, 'width' | 'height'>;
@@ -86,28 +199,22 @@ export function coverScale(asset: Size, width: number, height: number): number {
   return Math.max(width / fit.width, height / fit.height);
 }
 
-function drawText(ctx: Context, clip: TextClip, width: number, height: number): void {
-  const size = (clip.fontSize * Math.min(width, height)) / 1080;
-  ctx.font = `${clip.italic ? 'italic ' : ''}${clip.bold ? 700 : 400} ${size}px "${CANVAS_FONT}", sans-serif`;
-  ctx.fillStyle = clip.color;
-  ctx.textAlign = clip.align;
-  ctx.textBaseline = 'middle';
+const loaded = new Set<string>();
 
-  const boxWidth = width * TEXT_WIDTH;
-  const lines = wrapText(clip.text, boxWidth, (line) => ctx.measureText(line).width);
-  const anchor = clip.align === 'left' ? -boxWidth / 2 : clip.align === 'right' ? boxWidth / 2 : 0;
-  const step = size * LINE_HEIGHT;
-  lines.forEach((line, index) => ctx.fillText(line, anchor, (index - (lines.length - 1) / 2) * step));
-}
-
-/** Canvas text silently falls back to another font unless ours is loaded first. */
-export async function loadCanvasFonts(): Promise<void> {
-  await Promise.all([document.fonts.load(`400 40px "${CANVAS_FONT}"`), document.fonts.load(`700 40px "${CANVAS_FONT}"`)]);
+/** Canvas text silently falls back to another font unless its own is loaded first. Says whether any were new. */
+export async function loadFonts(project: Project): Promise<boolean> {
+  const needed = project.clips.flatMap((clip) =>
+    clip.kind === 'text' ? [`${clip.bold ? 700 : 400} 40px "${FONTS[clip.font].family}"`, `${clip.bold ? 700 : 400} 40px "Fira Sans"`] : [],
+  );
+  const missing = [...new Set(needed)].filter((font) => !loaded.has(font));
+  if (missing.length === 0) return false;
+  await Promise.all(missing.map((font) => document.fonts.load(font).then(() => loaded.add(font), () => undefined)));
+  return true;
 }
 
 /** Full-resolution PNG of one frame. */
 export async function renderStill(project: Project, tick: number, picture: PictureSource): Promise<Blob> {
-  await loadCanvasFonts();
+  await loadFonts(project);
   const canvas = document.createElement('canvas');
   canvas.width = project.canvas.width;
   canvas.height = project.canvas.height;

@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { splitAtPlayhead } from '../../hooks/useShortcuts.ts';
 import { useSplitReason } from '../../hooks/useSplitReason.ts';
+import { isPicture } from '../../core/source.ts';
 import { findClip, isClipLocked } from '../../core/operations.ts';
 import { useStore } from '../../store/createStore.ts';
 import { actions, editor, selectedClipId, selectedTrackId, selectProject } from '../../store/editor.ts';
@@ -30,6 +31,10 @@ export function CompactBar() {
     const clip = findClip(project, selectedClipId(state));
     return clip ? isClipLocked(project, clip) : false;
   });
+  const picture = useStore(editor, (state) => {
+    const clip = findClip(selectProject(state), selectedClipId(state));
+    return clip !== undefined && isPicture(clip);
+  });
   const splitReason = useSplitReason();
   const reason = locked && 'Unlock the track to edit this clip';
   return (
@@ -39,6 +44,10 @@ export function CompactBar() {
           <BarButton icon={X} label="Done" onClick={() => actions.select(null)} />
           <BarButton icon={SlidersHorizontal} label="Edit" onClick={() => ui.set({ sheet: 'properties' })} />
           <BarButton icon={Scissors} label="Split" onClick={splitAtPlayhead} disabledReason={splitReason} />
+          {picture && ['filters', 'effects', 'transitions'].map((id) => {
+            const category = CATEGORIES.find((item) => item.id === id);
+            return category && <BarButton key={id} icon={category.icon} label={category.label} onClick={() => ui.set({ panel: category.id, sheet: 'panel' })} />;
+          })}
           <BarButton icon={Copy} label="Duplicate" onClick={() => actions.duplicateClip(clipId)} disabledReason={reason} />
           <BarButton icon={Trash2} label="Delete" onClick={() => actions.removeClip(clipId)} disabledReason={reason} />
         </>

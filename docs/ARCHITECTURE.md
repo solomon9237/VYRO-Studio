@@ -55,6 +55,14 @@ Three requirements shape everything else:
 - **Colour** runs in a WebGL shader, because Safari does not support the canvas `filter` property.
 - **Waveforms** are measured once in the background and stored. Files over 200 MB have none, since measuring needs the whole file in memory.
 
+### How transitions, text and movement work
+
+- **A transition** belongs to the second of two touching clips, and half of it falls on either side of the cut. Where a file has no more picture to give, its first or last one is held. Sound changes at the cut.
+- **Keyframes** store the whole position at a moment, counted from the start of the clip. They move with the clip, and trimming does not shift them.
+- **Captions** are text clips marked as captions, so they share a track and a look. Automatic speech recognition is left for after launch, because it needs a large model download.
+- **Fonts** are served with the app, so text looks the same on every device. Fira Sans, Montserrat, Anton and Gelasio include Yoruba letters and ₦. In the other fonts, those characters come from Fira Sans.
+- **Emoji** stickers are drawn by the device, so they look a little different on each.
+
 ### One change to the brief: export engine
 
 The brief names FFmpeg.wasm as the export engine. The recommendation is **WebCodecs first, with FFmpeg.wasm as the fallback**. WebCodecs uses the encoder built into the browser, often hardware-accelerated. FFmpeg.wasm encodes on the CPU inside WebAssembly, which is much slower and limited in memory. Phase 6 should measure both on a real phone before this is final.
@@ -69,7 +77,7 @@ tests/core.test.ts            Editing rules, time, undo, project checks
 src/
   main.tsx, App.tsx           Start-up and the two layouts
   index.css                   Theme colours and fonts
-  assets/fonts/               Fira Sans, served with the app (SIL Open Font License)
+  assets/fonts/               Fonts served with the app (SIL Open Font License, see FONTS.md)
   types/project.ts            The saved project format
   core/                       Pure logic, no browser or React
     time.ts                   Ticks, frames, timecode
@@ -77,12 +85,18 @@ src/
     operations.ts             Every edit
     snapping.ts               Lines clips up with each other
     source.ts                 Which moment of a file a clip shows, and how loud it is
+    visual.ts                 Keyframes, entrances and exits
+    transitions.ts            Which clips touch, and when they overlap
+    captions.ts               Reads SRT and VTT, cuts a script into captions
+    fonts.ts                  Fonts for text on videos
   engine/                     Time and pixels
     compositor.ts             Draws a frame
     textLayout.ts             Line wrapping
     playback.ts               Clock, play, seek
     audio/                    Volume through Web Audio, waveform measuring
-    effects/colorPass.ts      Colour adjustment with WebGL
+    effects/lookPass.ts       Colour, filters, blur, sharpen and vignette with WebGL
+    effects/filters.ts        The filter recipes
+    drawText.ts, stickers.ts  Text styles and word timing, sticker shapes
     media/probe.ts            Checks a file and makes its thumbnail
     media/mediaEngine.ts      Keeps video and sound in step with the playhead
   store/                      App state
@@ -135,7 +149,7 @@ Confirm each licence when it is installed. The FFmpeg core includes the GPL x264
 | **2. Import and preview** | Media library, video, image and audio clips, thumbnails, clear errors | **Built.** Tested in desktop Chrome; still to confirm on real iPhone and Android devices |
 | **3. Timeline editing** | Drag, trim, split, snapping, reorder tracks, drag from library | **Built.** Tested with mouse and simulated touch in desktop Chrome; still to confirm on real phones |
 | **4. Video and audio tools** | Crop, speed, reverse, colour, volume, fades, waveforms, separating sound, joining split parts | **Built.** Pixels and sound levels measured in desktop Chrome; still to confirm on real phones |
-| 5. Text, transitions, effects | Fonts, text styling, captions, stickers, transitions, filters, keyframes | Each effect looks the same in preview and in an exported frame |
+| **5. Text, transitions, effects** | Seven fonts, text styling, captions, stickers, six transitions, eight filters, effects, animations, keyframes | **Built.** Drawing checked in desktop Chrome; still to confirm on real phones |
 | 6. Export | MP4 at 720p and 1080p, 30 and 60 fps, real progress, time left, cancel | Exported files play on Android, iPhone and Windows |
 | 7. Projects | Project list, create, reopen, duplicate, delete, backup file | A project survives a refresh, a crash and a move to another device |
 | 8. Testing and speed | Browser tests, memory checks, slow-device tuning | No known data-loss bugs |

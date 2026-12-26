@@ -5,7 +5,12 @@ import { createProject, parseProject, toCanvasSize } from '../src/core/project.t
 import { formatTimecode, snapToFrame, TICKS_PER_SECOND, ticksPerFrame } from '../src/core/time.ts';
 import { visibleClips } from '../src/engine/compositor.ts';
 import { wrapText } from '../src/engine/textLayout.ts';
-import { cropToAspect, croppedSize, gainAt, isTimed, sourceAt } from '../src/core/source.ts';
+import { cropToAspect, croppedSize, gainAt, isTimed, sourceAt, sourceMoment } from '../src/core/source.ts';
+import { parseSubtitles, splitScript } from '../src/core/captions.ts';
+import { joinsOf, spanOf, transitionTarget } from '../src/core/transitions.ts';
+import { motionAt, transformAt } from '../src/core/visual.ts';
+import type { VisibleClip } from '../src/core/visual.ts';
+import { typedAt, wordAt } from '../src/engine/drawText.ts';
 import { snap, snapTargets } from '../src/core/snapping.ts';
 import { amend, closeGesture, record, redo, startHistory, undo } from '../src/store/history.ts';
 import { containSize, coverScale } from '../src/engine/compositor.ts';
@@ -168,7 +173,9 @@ test('undo never removes an imported file', () => {
 
 test('projects from version 1 still open', () => {
   const { project } = ops.addTextClip(createProject(), 0, style);
-  const old = JSON.parse(JSON.stringify({ ...project, schemaVersion: 1, media: undefined, tracks: project.tracks.map(({ muted: _, ...t }) => t) }));
+  const newer = new Set(['keyframes', 'animation', 'font', 'background', 'outline', 'shadow', 'reveal', 'accent', 'caption']);
+  const clips = project.clips.map((clip) => Object.fromEntries(Object.entries(clip).filter(([key]) => !newer.has(key))));
+  const old = JSON.parse(JSON.stringify({ ...project, clips, schemaVersion: 1, media: undefined, tracks: project.tracks.map(({ muted: _, ...t }) => t) }));
   assert.deepEqual(parseProject(old), project);
   const media = ops.addMediaClip(withMedia(), 0, 'v')!.project;
   assert.deepEqual(parseProject(JSON.parse(JSON.stringify(media))), media);
@@ -303,7 +310,7 @@ test('trimming a fast clip moves through the file at its speed', () => {
 
 test('a reversed clip runs from the end of its part to the beginning', () => {
   const a = ops.addMediaClip(withMedia(), 0, 'v')!;
-  const reversed = ops.updateMedia(a.project, a.clipId, { reversed: true });
+  const reversed = ops.updateClip(a.project, a.clipId, { reversed: true });
   assert.equal(sourceAt(timed(reversed, a.clipId), 0, 20), 10 * S - 20);
   assert.equal(sourceAt(timed(reversed, a.clipId), 10 * S - 20, 20), 0);
   // Cutting its start removes the end of the file, and the rest stays in place.
@@ -320,7 +327,7 @@ test('a reversed clip runs from the end of its part to the beginning', () => {
 
 test('fades rise and fall, and a split leaves the cut clean', () => {
   const a = ops.addMediaClip(withMedia(), 0, 'v')!;
-  const faded = ops.updateMedia(a.project, a.clipId, { volume: 0.8, fadeIn: 2 * S, fadeOut: 4 * S });
+  const faded = ops.updateClip(a.project, a.clipId, { volume: 0.8, fadeIn: 2 * S, fadeOut: 4 * S });
   const at = (seconds: number) => Number(gainAt(timed(faded, a.clipId), seconds * S).toFixed(3));
   assert.deepEqual([at(0), at(1), at(5), at(8), at(10)], [0, 0.4, 0.8, 0.4, 0]);
   const split = ops.splitClip(faded, a.clipId, 5 * S)!;
@@ -333,7 +340,7 @@ test('only parts that continue each other can be joined', () => {
   const a = ops.addMediaClip(withMedia(), 0, 'v')!;
   const twice = ops.addMediaClip(a.project, 0, 'v')!;
   assert.equal(ops.continuation(twice.project, a.clipId), undefined);
-  const reversed = ops.updateMedia(a.project, a.clipId, { reversed: true });
+  const reversed = ops.updateClip(a.project, a.clipId, { reversed: true });
   const split = ops.splitClip(reversed, a.clipId, 4 * S)!;
   assert.deepEqual(ops.joinNext(split.project, a.clipId).clips, reversed.clips);
 });
@@ -350,7 +357,7 @@ test('separated sound matches the video and silences it', () => {
 
 test('settings a clip does not have are ignored', () => {
   const image = ops.addMediaClip(withMedia(), 0, 'i')!;
-  assert.equal(ops.updateMedia(image.project, image.clipId, { volume: 0.5, reversed: true }), image.project);
+  assert.equal(ops.updateClip(image.project, image.clipId, { volume: 0.5, reversed: true }), image.project);
 });
 
 test('centred crops reach the shape asked for', () => {
@@ -362,7 +369,127 @@ test('centred crops reach the shape asked for', () => {
 
 test('projects from version 2 still open', () => {
   const project = ops.addMediaClip(ops.addMediaClip(withMedia(), 0, 'v')!.project, 0, 'a')!.project;
-  const drop = new Set(['speed', 'volume', 'fadeIn', 'fadeOut', 'crop', 'color', 'reversed']);
+  const drop = new Set(['keyframes', 'animation', 'filter', 'effects', 'transition', 'speed', 'volume', 'fadeIn', 'fadeOut', 'crop', 'color', 'reversed']);
   const old = { ...project, schemaVersion: 2, clips: project.clips.map((clip) => Object.fromEntries(Object.entries(clip).filter(([key]) => !drop.has(key)))) };
   assert.deepEqual(parseProject(old), project);
+});
+
+const seen = (project: ReturnType<typeof createProject>, id: string) => ops.findClip(project, id) as VisibleClip;
+const pair = () => {
+  const a = ops.addMediaClip(withMedia(), 0, 'v')!;
+  const b = ops.addMediaClip(a.project, 0, 'i')!;
+  return { project: b.project, a: a.clipId, b: b.clipId };
+};
+
+test('a transition covers both sides of a cut, no longer than either clip', () => {
+  const { project, a, b } = pair();
+  const joined = ops.setTransition(project, b, { kind: 'dissolve', duration: S });
+  assert.deepEqual(joinsOf(joined).map(({ start, end }) => [start, end]), [[9.5 * S, 10.5 * S]]);
+  assert.deepEqual([spanOf(joined, seen(joined, a)).to, spanOf(joined, seen(joined, b)).from], [10.5 * S, 9.5 * S]);
+  const long = ops.setTransition(project, b, { kind: 'wipe', duration: 99 * S });
+  assert.deepEqual(joinsOf(long).map(({ start, end }) => [start, end]), [[7.5 * S, 12.5 * S]]);
+  // The first clip has nothing before it.
+  assert.equal(ops.setTransition(project, a, { kind: 'fade', duration: S }), project);
+  // Moving the clips apart stops the transition, and moving them back restores it.
+  const apart = ops.setClipTiming(joined, b, { start: 12 * S });
+  assert.equal(joinsOf(apart).length, 0);
+  assert.equal(joinsOf(ops.setClipTiming(apart, b, { start: 10 * S })).length, 1);
+});
+
+test('transitions act on the cut beside the selected clip', () => {
+  const { project, a, b } = pair();
+  assert.deepEqual(transitionTarget(project, b), { clipId: b });
+  assert.deepEqual(transitionTarget(project, a), { clipId: b });
+  assert.ok('reason' in transitionTarget(project, null));
+  assert.equal(ops.setAllTransitions(project, seen(project, a).trackId, { kind: 'zoom', duration: S }).clips.filter((c) => 'transition' in c && c.transition).length, 1);
+});
+
+test('a transition past the end of a file holds the last picture', () => {
+  const { project, a } = pair();
+  const clip = timed(project, a);
+  assert.deepEqual(sourceMoment(clip, 10 * S + 100, 20, 10 * S), { at: 10 * S - 20, held: true });
+  assert.deepEqual(sourceMoment(clip, -100, 20, 10 * S), { at: 0, held: true });
+  const trimmed = ops.trimClip(project, a, 'end', 6 * S);
+  assert.deepEqual(sourceMoment(timed(trimmed, a), 6 * S + 100, 20, 10 * S), { at: 6 * S + 100, held: false });
+  assert.equal(gainAt(clip, 10 * S + 100), 0);
+});
+
+test('keyframes move a clip steadily and record later changes', () => {
+  const { project, b } = pair(); // 10s to 15s
+  let next = ops.toggleKeyframe(project, b, 10 * S);
+  next = ops.updateTransform(next, b, { x: 0.4, scale: 2 }, 12 * S);
+  assert.equal(seen(next, b).keyframes.length, 2);
+  assert.deepEqual([transformAt(seen(next, b), 11 * S).x, transformAt(seen(next, b), 11 * S).scale], [0.2, 1.5]);
+  assert.equal(transformAt(seen(next, b), 14 * S).x, 0.4);
+  // Moving the clip carries the movement along. Trimming its start does not shift it.
+  assert.equal(transformAt(seen(ops.setClipTiming(next, b, { start: 20 * S }), b), 21 * S).x, 0.2);
+  const trimmed = ops.trimClip(next, b, 'start', 11 * S);
+  assert.equal(transformAt(seen(trimmed, b), 11 * S).x, 0.2);
+  const split = ops.splitClip(next, b, 11 * S)!;
+  assert.equal(transformAt(seen(split.project, split.clipId), 11.5 * S).x.toFixed(3), '0.300');
+  assert.deepEqual(ops.joinNext(split.project, b).clips, next.clips);
+  const still = ops.clearKeyframes(next, b, 11 * S);
+  assert.deepEqual([seen(still, b).keyframes.length, seen(still, b).transform.x], [0, 0.2]);
+  const none = ops.toggleKeyframe(ops.toggleKeyframe(project, b, 11 * S), b, 11 * S);
+  assert.deepEqual(none.clips, project.clips);
+});
+
+test('speeding a clip up squeezes its keyframes with it', () => {
+  const { project, a } = pair();
+  const moving = ops.updateTransform(ops.toggleKeyframe(project, a, 0), a, { x: 1 }, 4 * S);
+  assert.equal(transformAt(seen(ops.setSpeed(moving, a, 2), a), S).x, 0.5);
+});
+
+test('entrances and exits start and end in place', () => {
+  const { project, b } = pair();
+  const next = ops.updateClip(project, b, { animation: { in: 'fade', inTicks: S, out: 'slide-up', outTicks: S } });
+  const at = (seconds: number) => motionAt(seen(next, b), seconds * S);
+  assert.deepEqual([at(10).opacity, at(10.5).opacity, at(12).opacity, at(12).y], [0, 0.5, 1, 0]);
+  assert.ok(at(14.7).y > 0 && at(14.7).opacity < 1);
+  assert.equal(motionAt(seen(next, b), 10 * S, { in: true }).opacity, 1);
+  for (const kind of ['zoom', 'pop'] as const) {
+    const popped = ops.updateClip(project, b, { animation: { in: kind, inTicks: S, out: 'none', outTicks: S } });
+    assert.equal(motionAt(seen(popped, b), 11 * S).scale, 1);
+    assert.ok(motionAt(seen(popped, b), 10 * S).scale >= 0);
+  }
+});
+
+test('subtitle files are read, and bad ones give nothing', () => {
+  const srt = '1\r\n00:00:01,500 --> 00:00:03,000\r\n<i>Hello</i>\r\nthere\r\n\r\n2\r\n00:01:00,000 --> 00:01:02,250\r\nBye';
+  assert.deepEqual(parseSubtitles(srt), [{ start: 900, duration: 900, text: 'Hello\nthere' }, { start: 36000, duration: 1350, text: 'Bye' }]);
+  assert.deepEqual(parseSubtitles('WEBVTT\n\n00:01.000 --> 00:02.000 align:start\nHi'), [{ start: 600, duration: 600, text: 'Hi' }]);
+  assert.deepEqual(parseSubtitles('just some text'), []);
+});
+
+test('a script becomes short captions in order', () => {
+  const lines = splitScript('Welcome to Lagos. This is a much longer sentence that will need more than one caption!', S);
+  assert.equal(lines[0]?.text, 'Welcome to Lagos.');
+  assert.equal(lines[0]?.start, S);
+  assert.ok(lines.every((line) => line.text.split(' ').length <= 7));
+  assert.equal(lines.map((line) => line.text).join(' ').split(' ').length, 16);
+  lines.slice(1).forEach((line, i) => assert.equal(line.start, lines[i]!.start + lines[i]!.duration));
+});
+
+test('captions share a track and a look', () => {
+  const look = { text: '', fontSize: 60, bold: true, y: 0.3 };
+  const line = (start: number) => ({ start: start * S, duration: S, text: `At ${start}` });
+  const first = ops.addCaptions(createProject(), [line(0), line(1)], look);
+  assert.deepEqual(new Set(first.clips.map((c) => c.trackId)).size, 1);
+  const styled = ops.styleCaptions(first, { color: '#ff0000', text: 'ignored' });
+  assert.deepEqual(ops.captionsOf(styled).map((c) => [c.color, c.text]), [['#ff0000', 'At 0'], ['#ff0000', 'At 1']]);
+  const more = ops.addCaptions(styled, [line(5)], look);
+  assert.deepEqual([ops.captionsOf(more).at(-1)?.color, new Set(more.clips.map((c) => c.trackId)).size], ['#ff0000', 1]);
+  assert.equal(new Set(ops.addCaptions(more, [line(5)], look).clips.map((c) => c.trackId)).size, 2);
+  assert.deepEqual(parseProject(JSON.parse(JSON.stringify(more))), more);
+});
+
+test('stickers go on overlay tracks and can be saved', () => {
+  const { project, clipId } = ops.addSticker(createProject(), S, 'star');
+  assert.equal(ops.findTrack(project, seen(project, clipId).trackId)?.kind, 'overlay');
+  assert.deepEqual(parseProject(JSON.parse(JSON.stringify(project))), project);
+});
+
+test('words follow the time, and typing finishes early', () => {
+  assert.deepEqual([wordAt(['a', 'longer', 'b'], 0), wordAt(['a', 'longer', 'b'], 0.5), wordAt(['a', 'longer', 'b'], 1)], [0, 1, 2]);
+  assert.deepEqual([typedAt(100, 0, S), typedAt(100, 0.7 * S, S)], [0, 100]);
 });
