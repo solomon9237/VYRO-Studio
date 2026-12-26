@@ -42,6 +42,12 @@ Three requirements shape everything else:
 - **A file missing from the device** keeps its clips. Choosing the file again reconnects them.
 - **Animated GIFs** are treated as still images.
 
+### How dragging works
+
+- Every step of a drag is worked out from the project as it was when the drag began. Clips it passes over are never changed, and the whole drag is one undo step.
+- A clip dropped where it does not fit settles in the nearest free space. Clips never overlap on a track.
+- On touch, tapping selects a clip and only a selected clip can be dragged, so swiping still scrolls the timeline.
+
 ### One change to the brief: export engine
 
 The brief names FFmpeg.wasm as the export engine. The recommendation is **WebCodecs first, with FFmpeg.wasm as the fallback**. WebCodecs uses the encoder built into the browser, often hardware-accelerated. FFmpeg.wasm encodes on the CPU inside WebAssembly, which is much slower and limited in memory. Phase 6 should measure both on a real phone before this is final.
@@ -62,6 +68,7 @@ src/
     time.ts                   Ticks, frames, timecode
     project.ts                Create and validate projects, format presets
     operations.ts             Every edit
+    snapping.ts               Lines clips up with each other
   engine/                     Time and pixels
     compositor.ts             Draws a frame
     textLayout.ts             Line wrapping
@@ -116,7 +123,7 @@ Confirm each licence when it is installed. The FFmpeg core includes the GPL x264
 | --- | --- | --- |
 | **1. Architecture and interface** | Layouts, project format, undo, autosave, drawing engine, text clips, tracks, playback clock | **Built** |
 | **2. Import and preview** | Media library, video, image and audio clips, thumbnails, clear errors | **Built.** Tested in desktop Chrome; still to confirm on real iPhone and Android devices |
-| 3. Timeline editing | Drag, trim, split, snapping, reorder tracks, drag from library | A three-clip edit can be made by touch and by mouse |
+| **3. Timeline editing** | Drag, trim, split, snapping, reorder tracks, drag from library | **Built.** Tested with mouse and simulated touch in desktop Chrome; still to confirm on real phones |
 | 4. Video and audio tools | Crop, speed, reverse, colour, volume, fades, waveforms, audio extraction | Sound and picture stay in sync after a speed change |
 | 5. Text, transitions, effects | Fonts, text styling, captions, stickers, transitions, filters, keyframes | Each effect looks the same in preview and in an exported frame |
 | 6. Export | MP4 at 720p and 1080p, 30 and 60 fps, real progress, time left, cancel | Exported files play on Android, iPhone and Windows |

@@ -1,20 +1,23 @@
-import { Copy, Plus, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Copy, Magnet, Plus, Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clipName, findClip, isClipLocked, projectDuration } from '../../core/operations.ts';
 import { TRACK_LABEL } from '../../core/project.ts';
 import { toSeconds, TICKS_PER_SECOND } from '../../core/time.ts';
 import { playback } from '../../engine/playback.ts';
-import { MOD } from '../../hooks/useShortcuts.ts';
+import { MOD, splitAtPlayhead } from '../../hooks/useShortcuts.ts';
+import { useSplitReason } from '../../hooks/useSplitReason.ts';
 import { useStore } from '../../store/createStore.ts';
 import { library } from '../../store/library.ts';
 import { actions, editor, getProject, selectedClipId, selectedTrackId, selectProject } from '../../store/editor.ts';
 import { preferences } from '../../store/preferences.ts';
 import type { Clip, TrackKind } from '../../types/project.ts';
 import { IconButton } from '../ui/controls.tsx';
-import { clampZoom, MAX_ZOOM, MIN_ZOOM, ticksToPixels } from './geometry.ts';
+import { clampZoom, MAX_ZOOM, MIN_ZOOM, RULER_HEIGHT, ticksToPixels, TRACK_HEIGHT } from './geometry.ts';
 import { Ruler } from './Ruler.tsx';
 import { TrackRow } from './TrackRow.tsx';
-import type { ClipView } from './TrackRow.tsx';
+import type { ClipView } from './ClipBlock.tsx';
+import { useClipDrag } from './useClipDrag.ts';
+import { useMediaDrop } from './useMediaDrop.ts';
 
 /** Empty room after the last clip, so there is always somewhere to go. */
 const TAIL = 20 * TICKS_PER_SECOND;
@@ -29,6 +32,13 @@ export function Timeline({ compact }: { compact: boolean }) {
   const playhead = useRef<HTMLDivElement>(null);
   const [viewWidth, setViewWidth] = useState(0);
   const headerWidth = compact ? 60 : 200;
+  const content = useRef<HTMLDivElement>(null);
+  const surface = useMemo(() => ({ scroller, content, headerWidth, zoom }), [headerWidth, zoom]);
+  const { drag, begin, justDragged } = useClipDrag(surface);
+  const { ghost, dropHandlers } = useMediaDrop(surface);
+  const snapping = useStore(preferences, (state) => state.snapping);
+  const splitReason = useSplitReason();
+  const guide = drag?.guide ?? ghost?.guide ?? null;
 
   const duration = projectDuration(project);
   const contentWidth = Math.max(viewWidth - headerWidth, ticksToPixels(Math.max(duration, 40 * TICKS_PER_SECOND) + TAIL, zoom));
@@ -37,8 +47,13 @@ export function Timeline({ compact }: { compact: boolean }) {
       const file = clip.kind === 'text' ? undefined : files[clip.mediaId];
       return { clip, name: clipName(project, clip), missing: clip.kind !== 'text' && !file, thumbnailUrl: file?.thumbnailUrl ?? null };
     };
-    return new Map(project.tracks.map((track) => [track.id, project.clips.filter((clip) => clip.trackId === track.id).map(view)]));
-  }, [project, files]);
+    // A clip in hand stays in the row where the drag began and is shifted into place.
+    // Moving it between rows would recreate its element and break the touch.
+    const rowOf = (clip: Clip) => (clip.id === drag?.clipId ? drag.homeTrackId : clip.trackId);
+    return new Map(project.tracks.map((track) => [track.id, project.clips.filter((clip) => rowOf(clip) === track.id).map(view)]));
+  }, [project, files, drag?.clipId, drag?.homeTrackId]);
+  const rowIndex = (id: string | undefined) => project.tracks.findIndex((track) => track.id === id);
+  const dragRows = drag ? rowIndex(findClip(project, drag.clipId)?.trackId) - rowIndex(drag.homeTrackId) : 0;
   const clip = findClip(project, clipId);
   const blocked = !clip ? 'Select a clip first' : isClipLocked(project, clip) && 'Unlock the track to edit this clip';
 
@@ -109,8 +124,10 @@ export function Timeline({ compact }: { compact: boolean }) {
             {Object.entries(TRACK_LABEL).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
           </select>
         </label>
+        {!compact && <IconButton icon={Scissors} label="Split clip" shortcut="S" onClick={splitAtPlayhead} disabledReason={splitReason} />}
         {!compact && <IconButton icon={Copy} label="Duplicate clip" shortcut={`${MOD}D`} onClick={() => clipId && actions.duplicateClip(clipId)} disabledReason={blocked} />}
         {!compact && <IconButton icon={Trash2} label="Delete clip" shortcut="Delete" onClick={() => clipId && actions.removeClip(clipId)} disabledReason={blocked} />}
+        <IconButton icon={Magnet} label={snapping ? 'Snapping is on' : 'Snapping is off'} shortcut={compact ? undefined : 'N'} pressed={snapping} onClick={() => preferences.set({ snapping: !snapping })} />
         <div className="flex-1" />
         <IconButton icon={ZoomOut} label="Zoom out" onClick={() => setZoom(zoom / 1.4)} disabledReason={zoom <= MIN_ZOOM && 'Fully zoomed out'} />
         {!compact && <input type="range" aria-label="Timeline zoom" min={Math.log(MIN_ZOOM)} max={Math.log(MAX_ZOOM)} step={0.01} value={Math.log(zoom)} onChange={(event) => setZoom(Math.exp(event.target.valueAsNumber))} className="w-28" />}
@@ -119,14 +136,16 @@ export function Timeline({ compact }: { compact: boolean }) {
       </div>
 
       <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto border-t border-line bg-stage scrollbar-thin">
-        <div className="relative" style={{ width: headerWidth + contentWidth }}>
+        <div ref={content} className="relative" style={{ width: headerWidth + contentWidth }} {...dropHandlers}>
           <div className="sticky top-0 z-30 flex">
             <div style={{ width: headerWidth }} className="sticky left-0 z-10 shrink-0 border-r border-line bg-panel" />
             <Ruler scroller={scroller} headerWidth={headerWidth} contentWidth={contentWidth} zoom={zoom} />
           </div>
           {project.tracks.map((track) => (
-            <TrackRow key={track.id} track={track} clips={clipsByTrack.get(track.id) ?? []} selectedClip={clipId} selected={track.id === trackId} zoom={zoom} headerWidth={headerWidth} contentWidth={contentWidth} compact={compact} />
+            <TrackRow key={track.id} track={track} clips={clipsByTrack.get(track.id) ?? []} selectedClip={clipId} selected={track.id === trackId} zoom={zoom} headerWidth={headerWidth} contentWidth={contentWidth} compact={compact} onGrab={begin} justDragged={justDragged} dragMode={drag?.mode ?? null} dragOffset={dragRows * TRACK_HEIGHT} />
           ))}
+          {ghost && <div aria-hidden className="pointer-events-none absolute z-10 rounded-[5px] border-2 border-gold bg-gold/25" style={{ left: headerWidth + ticksToPixels(ghost.start, zoom), width: ticksToPixels(ghost.duration, zoom), top: RULER_HEIGHT + rowIndex(ghost.trackId) * TRACK_HEIGHT + 6, height: TRACK_HEIGHT - 11 }} />}
+          {guide !== null && <div aria-hidden className="pointer-events-none absolute top-0 bottom-0 z-10 -ml-px w-0.5 bg-glow" style={{ left: headerWidth + ticksToPixels(guide, zoom) }} />}
           <div ref={playhead} aria-hidden className="pointer-events-none absolute top-0 bottom-0 z-10 -ml-px w-0.5 bg-gold" style={{ left: headerWidth }} />
         </div>
       </div>

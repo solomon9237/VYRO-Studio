@@ -2,7 +2,7 @@ import * as ops from '../core/operations.ts';
 import { createProject } from '../core/project.ts';
 import type { MediaAsset, Project, TrackKind } from '../types/project.ts';
 import { createStore } from './createStore.ts';
-import { amend, record, redo, startHistory, undo } from './history.ts';
+import { amend, closeGesture, record, redo, startHistory, undo } from './history.ts';
 import type { History } from './history.ts';
 
 export interface Selection {
@@ -85,6 +85,22 @@ export const actions = {
     return ops.findClip(result.project, result.clipId)?.start ?? null;
   },
 
+  dropMedia: (assetId: string, trackId: string, start: number) => {
+    const result = ops.dropMediaClip(getProject(), assetId, trackId, start);
+    if (result) apply(result.project, null, { type: 'clip', id: result.clipId });
+  },
+  splitClip: (id: string, at: number) => {
+    const result = ops.splitClip(getProject(), id, at);
+    if (result) apply(result.project, null, { type: 'clip', id: result.clipId });
+  },
+  trimClip: (id: string, edge: 'start' | 'end', to: number) => apply(ops.trimClip(getProject(), id, edge, to)),
+
+  /** Shows a drag as it happens. However long it lasts, the whole drag is one undo step. */
+  drag: (next: Project, gesture: string) =>
+    editor.set({ history: record(editor.get().history, next, gesture, Date.now(), Infinity) }),
+  endDrag: () => editor.set({ history: closeGesture(editor.get().history) }),
+
+  shiftTrack: (id: string, by: -1 | 1) => apply(ops.shiftTrack(getProject(), id, by)),
   addTrack: (kind: TrackKind) => {
     const { project, trackId } = ops.addTrack(getProject(), kind);
     apply(project, null, { type: 'track', id: trackId });

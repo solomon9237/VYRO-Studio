@@ -6,7 +6,7 @@ import { Button } from '../ui/controls.tsx';
 
 const STEPS = [
   { target: 'tools', title: 'Pick a tool', body: 'Start with Media to bring in videos, images and music, then add text. Tools that are still being built say so.' },
-  { target: 'timeline', title: 'Arrange your video', body: 'Every clip sits on a track. Drag along the ruler to move through time, and tap a clip to select it.' },
+  { target: 'timeline', title: 'Arrange your video', body: 'Every clip sits on a track. Drag along the ruler to move through time. Tap a clip to select it, then drag it to move it or drag its ends to trim it.' },
   { target: 'properties', title: 'Adjust what you selected', body: 'Size, colour, position and timing are here. With nothing selected, this panel sets the video format.' },
   { target: 'preview', title: 'Check the result', body: 'The preview is drawn from your project as you edit. Press Space to play.' },
   { target: 'export', title: 'Your work stays with you', body: 'Projects save on this device as you go. Nothing is uploaded.' },

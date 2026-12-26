@@ -1,25 +1,18 @@
-import { AudioLines, Eye, EyeOff, Film, Layers, Lock, LockOpen, TriangleAlert, Type, Volume2, VolumeX } from 'lucide-react';
+import { AudioLines, Eye, EyeOff, Film, Layers, Lock, LockOpen, Type, Volume2, VolumeX } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { memo } from 'react';
 import { seek } from '../../engine/playback.ts';
 import { actions } from '../../store/editor.ts';
 import { ui } from '../../store/ui.ts';
-import type { Clip, Track, TrackKind } from '../../types/project.ts';
+import type { Track, TrackKind } from '../../types/project.ts';
 import { IconButton } from '../ui/controls.tsx';
-import { pixelsToTicks, ticksToPixels, TRACK_HEIGHT } from './geometry.ts';
+import { ClipBlock } from './ClipBlock.tsx';
+import type { ClipView } from './ClipBlock.tsx';
+import { pixelsToTicks, TRACK_HEIGHT } from './geometry.ts';
+import type { DragMode, Grab } from './useClipDrag.ts';
 
 const ICON: Record<TrackKind, LucideIcon> = { text: Type, overlay: Layers, video: Film, audio: AudioLines };
 const COLOR: Record<TrackKind, string> = { text: 'bg-lane-text', overlay: 'bg-lane-overlay', video: 'bg-lane-video', audio: 'bg-lane-audio' };
-
-const CLIP_LABEL: Record<Clip['kind'], string> = { text: 'Text', video: 'Video', image: 'Image', audio: 'Audio' };
-
-export interface ClipView {
-  clip: Clip;
-  name: string;
-  /** The file is not on this device. */
-  missing: boolean;
-  thumbnailUrl: string | null;
-}
 
 interface TrackRowProps {
   track: Track;
@@ -30,9 +23,13 @@ interface TrackRowProps {
   headerWidth: number;
   contentWidth: number;
   compact: boolean;
+  onGrab: Grab;
+  justDragged: () => boolean;
+  dragMode: DragMode | null;
+  dragOffset: number;
 }
 
-export const TrackRow = memo(function TrackRow({ track, clips, selectedClip, selected, zoom, headerWidth, contentWidth, compact }: TrackRowProps) {
+export const TrackRow = memo(function TrackRow({ track, clips, selectedClip, selected, zoom, headerWidth, contentWidth, compact, onGrab, justDragged, dragMode, dragOffset }: TrackRowProps) {
   const Icon = ICON[track.kind];
   const openTrack = () => {
     actions.select({ type: 'track', id: track.id });
@@ -58,26 +55,13 @@ export const TrackRow = memo(function TrackRow({ track, clips, selectedClip, sel
         className={`relative ${track.hidden ? 'opacity-40' : ''}`}
         style={{ width: contentWidth }}
         onClick={(event) => {
-          if (event.target !== event.currentTarget) return;
+          if (event.target !== event.currentTarget || justDragged()) return;
           actions.select(null);
           seek(pixelsToTicks(event.clientX - event.currentTarget.getBoundingClientRect().left, zoom));
         }}
       >
-        {clips.map(({ clip, name, missing, thumbnailUrl }) => (
-          <button
-            key={clip.id}
-            type="button"
-            aria-label={`${missing ? 'Missing' : CLIP_LABEL[clip.kind]} clip: ${name}`}
-            aria-pressed={clip.id === selectedClip}
-            onClick={() => actions.select({ type: 'clip', id: clip.id })}
-            style={{ left: ticksToPixels(clip.start, zoom), width: Math.max(4, ticksToPixels(clip.duration, zoom) - 1), backgroundImage: thumbnailUrl ? `linear-gradient(rgb(0 0 0 / 0.45), rgb(0 0 0 / 0.45)), url(${thumbnailUrl})` : undefined, backgroundSize: 'auto 100%' }}
-            className={`absolute inset-y-1.5 overflow-hidden rounded-[5px] text-left text-sm whitespace-nowrap text-ink ${COLOR[track.kind]} ${clip.id === selectedClip ? 'ring-2 ring-gold' : ''}`}
-          >
-            <span className="flex items-center gap-1.5 px-2">
-              {missing && <TriangleAlert size={14} aria-hidden className="shrink-0 text-danger" />}
-              {name}
-            </span>
-          </button>
+        {clips.map((view) => (
+          <ClipBlock key={view.clip.id} view={view} color={COLOR[track.kind]} zoom={zoom} locked={track.locked} selected={view.clip.id === selectedClip} dragOffset={dragOffset} dragMode={dragMode} onGrab={onGrab} />
         ))}
       </div>
     </div>

@@ -5,7 +5,8 @@ import { createProject, parseProject, toCanvasSize } from '../src/core/project.t
 import { formatTimecode, snapToFrame, TICKS_PER_SECOND, ticksPerFrame } from '../src/core/time.ts';
 import { visibleClips } from '../src/engine/compositor.ts';
 import { wrapText } from '../src/engine/textLayout.ts';
-import { amend, record, redo, startHistory, undo } from '../src/store/history.ts';
+import { snap, snapTargets } from '../src/core/snapping.ts';
+import { amend, closeGesture, record, redo, startHistory, undo } from '../src/store/history.ts';
 import { containSize, coverScale } from '../src/engine/compositor.ts';
 import { kindOf } from '../src/engine/media/probe.ts';
 import type { FrameRate, MediaAsset, MediaKind } from '../src/types/project.ts';
@@ -184,4 +185,89 @@ test('fit shows everything and fill leaves no gaps', () => {
   const fit = containSize(wide, 1080, 1920);
   assert.equal(fit.width, 1080);
   assert.equal(fit.height * coverScale(wide, 1080, 1920), 1920);
+});
+
+const trackOf = (project: ReturnType<typeof createProject>, kind: string) => project.tracks.find((t) => t.kind === kind)!.id;
+
+test('a moved clip settles in the nearest space it fits', () => {
+  const a = ops.addTextClip(createProject(), 0, style); // 0-3
+  const b = ops.addTextClip(a.project, 5 * S, style); // 5-8
+  const c = ops.addTextClip(b.project, 20 * S, style); // 20-23
+  const track = ops.findClip(c.project, c.clipId)!.trackId;
+  const to = (seconds: number) => ops.findClip(ops.moveClip(c.project, c.clipId, { trackId: track, start: seconds * S }), c.clipId)!.start / S;
+  assert.equal(to(12), 12);
+  assert.equal(to(6), 8); // the 3-5 gap is too small
+  assert.equal(to(-4), 8);
+});
+
+test('clips move only to tracks that can hold them', () => {
+  const { project, clipId } = ops.addMediaClip(withMedia(), 0, 'v')!;
+  const over = ops.moveClip(project, clipId, { trackId: trackOf(project, 'overlay'), start: S });
+  assert.equal(ops.findClip(over, clipId)!.trackId, trackOf(project, 'overlay'));
+  assert.equal(ops.moveClip(project, clipId, { trackId: trackOf(project, 'audio'), start: S }), project);
+  const locked = ops.updateTrack(project, trackOf(project, 'overlay'), { locked: true });
+  assert.equal(ops.moveClip(locked, clipId, { trackId: trackOf(project, 'overlay'), start: S }), locked);
+});
+
+test('trimming the start keeps the end and the picture in place', () => {
+  const { project, clipId } = ops.addMediaClip(withMedia(), 0, 'v')!;
+  const trimmed = ops.trimClip(project, clipId, 'start', 4 * S);
+  const clip = ops.findClip(trimmed, clipId)!;
+  assert.deepEqual([clip.start, clip.duration, clip.kind === 'video' && clip.sourceStart], [4 * S, 6 * S, 4 * S]);
+  // Dragged back out, it stops where the file begins.
+  const moved = ops.moveClip(trimmed, clipId, { trackId: clip.trackId, start: 20 * S });
+  const back = ops.findClip(ops.trimClip(moved, clipId, 'start', 0), clipId)!;
+  assert.deepEqual([back.start, back.duration, back.kind === 'video' && back.sourceStart], [16 * S, 10 * S, 0]);
+  assert.equal(ops.findClip(ops.trimClip(project, clipId, 'start', 99 * S), clipId)!.duration, 20);
+  assert.equal(ops.findClip(ops.trimClip(project, clipId, 'end', -5), clipId)!.duration, 20);
+  // The end cannot run past the file after a start trim.
+  assert.equal(ops.trimClip(trimmed, clipId, 'end', 99 * S), trimmed);
+});
+
+test('splitting continues the source without a gap', () => {
+  const { project, clipId } = ops.addMediaClip(withMedia(), 0, 'v')!;
+  const result = ops.splitClip(project, clipId, 4 * S)!;
+  const [a, b] = [ops.findClip(result.project, clipId)!, ops.findClip(result.project, result.clipId)!];
+  assert.deepEqual([a.start, a.duration, b.start, b.duration], [0, 4 * S, 4 * S, 6 * S]);
+  assert.equal(b.kind === 'video' && b.sourceStart, 4 * S);
+  assert.equal(ops.splitClip(project, clipId, 0), null);
+  assert.equal(ops.splitClip(project, clipId, 10 * S), null);
+});
+
+test('split picks the selected clip, or the only one there', () => {
+  const one = ops.addMediaClip(withMedia(), 0, 'v')!;
+  assert.deepEqual(ops.splitTarget(one.project, null, S), { clipId: one.clipId });
+  assert.ok('reason' in ops.splitTarget(one.project, one.clipId, 50 * S));
+  const two = ops.addTextClip(one.project, 0, style);
+  assert.ok('reason' in ops.splitTarget(two.project, null, S));
+  assert.deepEqual(ops.splitTarget(two.project, two.clipId, S), { clipId: two.clipId });
+});
+
+test('snapping picks the closest edge in reach', () => {
+  const { project, clipId } = ops.addTextClip(createProject(), 5 * S, style);
+  assert.deepEqual(snap([4 * S, 5 * S - 10], snapTargets(project, 0, null), 50), { shift: 10, at: 5 * S });
+  assert.deepEqual(snap([4 * S], snapTargets(project, 0, null), 50), { shift: 0, at: null });
+  assert.deepEqual(snap([5 * S - 10], snapTargets(project, 0, clipId), 50), { shift: 0, at: null });
+});
+
+test('sound tracks cannot be moved above picture tracks', () => {
+  const project = createProject();
+  assert.deepEqual(ops.shiftTrack(project, trackOf(project, 'video'), -1).tracks.map((t) => t.kind), ['text', 'video', 'overlay', 'audio']);
+  assert.equal(ops.shiftTrack(project, trackOf(project, 'audio'), -1), project);
+  assert.equal(ops.shiftTrack(project, trackOf(project, 'text'), -1), project);
+});
+
+test('a slow drag is one undo step, and one that ends where it began is none', () => {
+  let history = record(startHistory('a'), 'b', 'drag', 0, Infinity);
+  history = closeGesture(record(history, 'c', 'drag', 60_000, Infinity));
+  assert.deepEqual(history.past, ['a']);
+  const back = closeGesture(record(record(startHistory('a'), 'b', 'x', 0, Infinity), 'a', 'x', 1, Infinity));
+  assert.equal(back.past.length, 0);
+});
+
+test('files land on the chosen track in the nearest space', () => {
+  const { project } = ops.addMediaClip(withMedia(), 0, 'v')!;
+  const drop = ops.dropMediaClip(project, 'i', trackOf(project, 'video'), 8 * S)!;
+  assert.equal(ops.findClip(drop.project, drop.clipId)!.start, 10 * S);
+  assert.equal(ops.dropMediaClip(project, 'a', trackOf(project, 'video'), 0), null);
 });

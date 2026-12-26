@@ -68,6 +68,11 @@ export function addTextClip(project: Project, at: number, style: TextStyle): { p
   return { project: { ...project, tracks, clips: [...project.clips, clip] }, clipId: clip.id };
 }
 
+export const assetClipTicks = (project: Project, asset: MediaAsset): number =>
+  asset.kind === 'image'
+    ? IMAGE_CLIP_TICKS
+    : Math.max(ticksPerFrame(project.frameRate), floorToFrame(asset.duration, project.frameRate));
+
 function createMediaClip(asset: MediaAsset, trackId: string, start: number, duration: number, scale: number): Clip {
   const base = { id: createId(), trackId, start, duration, mediaId: asset.id };
   const transform = { x: 0, y: 0, scale, rotation: 0, opacity: 1 };
@@ -84,8 +89,7 @@ function createMediaClip(asset: MediaAsset, trackId: string, start: number, dura
 export function addMediaClip(project: Project, at: number, assetId: string, overlay = false): { project: Project; clipId: string } | null {
   const asset = findAsset(project, assetId);
   if (!asset) return null;
-  const frame = ticksPerFrame(project.frameRate);
-  const duration = asset.kind === 'image' ? IMAGE_CLIP_TICKS : Math.max(frame, floorToFrame(asset.duration, project.frameRate));
+  const duration = assetClipTicks(project, asset);
   let start = snapToFrame(at, project.frameRate);
 
   const onTop = overlay && asset.kind !== 'audio';
@@ -218,4 +222,108 @@ export function removeTrack(project: Project, id: string): Project {
 export function updateCanvas(project: Project, patch: Partial<CanvasSettings>): Project {
   if (!changes(project.canvas, patch)) return project;
   return { ...project, canvas: { ...project.canvas, ...patch } };
+}
+
+const ACCEPTS: Record<TrackKind, Clip['kind'][]> = {
+  text: ['text'],
+  overlay: ['video', 'image'],
+  video: ['video', 'image'],
+  audio: ['audio'],
+};
+
+/** Whether a clip of this kind may be dropped on this track. */
+export const canHold = (track: Track, kind: Clip['kind']): boolean => !track.locked && ACCEPTS[track.kind].includes(kind);
+
+/** The free position closest to the one asked for. There is always one after the last clip. */
+function nearestFree(project: Project, trackId: string, start: number, duration: number, ignoreId?: string): number {
+  const others = project.clips
+    .filter((clip) => clip.trackId === trackId && clip.id !== ignoreId)
+    .sort((a, b) => a.start - b.start);
+  const positions: number[] = [];
+  let gapStart = 0;
+  for (const other of [...others, null]) {
+    const gapEnd = other ? other.start : Infinity;
+    if (gapEnd - gapStart >= duration) positions.push(Math.min(Math.max(start, gapStart), gapEnd - duration));
+    if (other) gapStart = other.start + other.duration;
+  }
+  return positions.reduce((best, position) => (Math.abs(position - start) < Math.abs(best - start) ? position : best));
+}
+
+/** Moves a clip in time and between tracks, settling in the nearest space it fits. */
+export function moveClip(project: Project, id: string, to: { trackId: string; start: number }): Project {
+  const clip = findClip(project, id);
+  const track = findTrack(project, to.trackId);
+  if (!clip || !track || isClipLocked(project, clip) || !canHold(track, clip.kind)) return project;
+  const wanted = Math.max(0, snapToFrame(to.start, project.frameRate));
+  const start = nearestFree(project, track.id, wanted, clip.duration, id);
+  if (start === clip.start && track.id === clip.trackId) return project;
+  return replaceClip(project, { ...clip, trackId: track.id, start });
+}
+
+/** Drags one end of a clip to a moment. The other end, and the picture at it, stay where they are. */
+export function trimClip(project: Project, id: string, edge: 'start' | 'end', to: number): Project {
+  const clip = findClip(project, id);
+  if (!clip || isClipLocked(project, clip)) return project;
+  if (edge === 'end') return setClipTiming(project, id, { duration: Math.max(0, to - clip.start) });
+
+  const end = clip.start + clip.duration;
+  const before = project.clips.filter((other) => other.trackId === clip.trackId && other.id !== id && other.start < clip.start);
+  const hasSource = clip.kind === 'video' || clip.kind === 'audio';
+  // Cannot reach past the clip before it, the start of the project, or the start of its file.
+  const earliest = Math.max(0, hasSource ? clip.start - clip.sourceStart : 0, ...before.map((other) => other.start + other.duration));
+  const start = Math.min(end - ticksPerFrame(project.frameRate), Math.max(earliest, snapToFrame(to, project.frameRate)));
+  if (start === clip.start) return project;
+  const timing = { start, duration: end - start };
+  return replaceClip(project, hasSource ? { ...clip, ...timing, sourceStart: clip.sourceStart + start - clip.start } : { ...clip, ...timing });
+}
+
+/** Cuts a clip in two. Returns null unless both parts would be at least a frame long. */
+export function splitClip(project: Project, id: string, at: number): { project: Project; clipId: string } | null {
+  const clip = findClip(project, id);
+  if (!clip || isClipLocked(project, clip)) return null;
+  const cut = snapToFrame(at, project.frameRate);
+  const first = cut - clip.start;
+  const frame = ticksPerFrame(project.frameRate);
+  if (first < frame || clip.duration - first < frame) return null;
+  const timing = { id: createId(), start: cut, duration: clip.duration - first };
+  const second: Clip =
+    clip.kind === 'video' || clip.kind === 'audio'
+      ? { ...clip, ...timing, sourceStart: clip.sourceStart + first }
+      : { ...clip, ...timing };
+  const shortened = replaceClip(project, { ...clip, duration: first });
+  return { project: { ...shortened, clips: [...shortened.clips, second] }, clipId: second.id };
+}
+
+/** The clip a split would cut: the selected one, or the only one under the playhead. */
+export function splitTarget(project: Project, selectedId: string | null, at: number): { clipId: string } | { reason: string } {
+  const under = project.clips.filter((clip) => splitClip(project, clip.id, at));
+  if (selectedId) {
+    const selected = findClip(project, selectedId);
+    if (selected && isClipLocked(project, selected)) return { reason: 'Unlock the track to edit this clip' };
+    return under.some((clip) => clip.id === selectedId) ? { clipId: selectedId } : { reason: 'Move the playhead inside the clip first' };
+  }
+  const [only, ...rest] = under;
+  if (!only) return { reason: 'Move the playhead over a clip first' };
+  return rest.length > 0 ? { reason: 'Select which clip to split' } : { clipId: only.id };
+}
+
+/** Drops an imported file on a chosen track. Returns null if the track cannot hold it. */
+export function dropMediaClip(project: Project, assetId: string, trackId: string, start: number): { project: Project; clipId: string } | null {
+  const asset = findAsset(project, assetId);
+  const track = findTrack(project, trackId);
+  if (!asset || !track || !canHold(track, asset.kind)) return null;
+  const duration = assetClipTicks(project, asset);
+  const wanted = Math.max(0, snapToFrame(start, project.frameRate));
+  const position = nearestFree(project, trackId, wanted, duration);
+  const clip = createMediaClip(asset, trackId, position, duration, track.kind === 'overlay' ? OVERLAY_SCALE : 1);
+  return { project: { ...project, clips: [...project.clips, clip] }, clipId: clip.id };
+}
+
+/** Swaps a track with its neighbour. Sound tracks stay below picture tracks. */
+export function shiftTrack(project: Project, id: string, by: -1 | 1): Project {
+  const index = project.tracks.findIndex((track) => track.id === id);
+  const track = project.tracks[index];
+  const other = project.tracks[index + by];
+  if (!track || !other || (track.kind === 'audio') !== (other.kind === 'audio')) return project;
+  return { ...project, tracks: project.tracks.with(index, other).with(index + by, track) };
 }

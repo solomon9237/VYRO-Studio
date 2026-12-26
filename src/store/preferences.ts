@@ -6,12 +6,13 @@ export interface Preferences {
   displayName: string;
   previewQuality: PreviewQuality;
   safeGuides: boolean;
+  snapping: boolean;
   tourSeen: boolean;
   pixelsPerSecond: number;
 }
 
 const KEY = 'vyro.preferences';
-const defaults: Preferences = { displayName: '', previewQuality: 1, safeGuides: false, tourSeen: false, pixelsPerSecond: 60 };
+const defaults: Preferences = { displayName: '', previewQuality: 1, safeGuides: false, snapping: true, tourSeen: false, pixelsPerSecond: 60 };
 
 function read(): Preferences {
   try {

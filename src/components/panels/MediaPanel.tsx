@@ -8,6 +8,7 @@ import { ui } from '../../store/ui.ts';
 import type { MediaAsset, MediaKind } from '../../types/project.ts';
 import { IconButton } from '../ui/controls.tsx';
 import { ACCEPT_ALL, ACCEPT_AUDIO, ImportButton } from './ImportButton.tsx';
+import { dragMedia } from '../timeline/mediaDrag.ts';
 import { addToTimeline } from './addToTimeline.ts';
 
 const FILTERS: { value: MediaKind | 'all'; label: string }[] = [
@@ -20,7 +21,7 @@ const FILTERS: { value: MediaKind | 'all'; label: string }[] = [
 function Tile({ asset }: { asset: MediaAsset }) {
   const file = useStore(library, (state) => state.files[asset.id]);
   return (
-    <li className="min-w-0">
+    <li className="min-w-0" draggable={Boolean(file)} onDragStart={(event) => dragMedia.start(event, asset.id)} onDragEnd={dragMedia.end}>
       <div className="relative aspect-video overflow-hidden rounded-md bg-stage">
         <button type="button" aria-label={`Open ${asset.name}`} onClick={() => ui.set({ dialog: 'media', mediaId: asset.id })} className="grid size-full place-items-center text-dim outline-offset-[-2px]">
           {!file ? <TriangleAlert size={22} aria-label="File missing" className="text-danger" /> : file.thumbnailUrl ? <img src={file.thumbnailUrl} alt="" draggable={false} className="size-full object-contain" /> : <AudioLines size={22} aria-hidden />}

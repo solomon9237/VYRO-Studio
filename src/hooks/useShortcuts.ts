@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
-import { projectDuration } from '../core/operations.ts';
+import { projectDuration, splitTarget } from '../core/operations.ts';
 import { ticksPerFrame, TICKS_PER_SECOND } from '../core/time.ts';
 import { pause, playback, seek, stepFrames, togglePlay } from '../engine/playback.ts';
 import { saveNow } from '../storage/autosave.ts';
 import { actions, editor, getProject, selectedClipId } from '../store/editor.ts';
+import { preferences } from '../store/preferences.ts';
 import { ui } from '../store/ui.ts';
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
@@ -14,6 +15,9 @@ export const SHORTCUTS: [keys: string, action: string][] = [
   ['← →', 'Previous or next frame'],
   ['Shift+← →', 'Back or forward one second'],
   ['Home, End', 'Go to start or end'],
+  ['S', 'Split at the playhead'],
+  ['[ ]', 'Trim clip start or end to the playhead'],
+  ['N', 'Turn snapping on or off'],
   [`${MOD}Z`, 'Undo'],
   [`${MOD}${isMac ? '⇧' : 'Shift+'}Z`, 'Redo'],
   [`${MOD}S`, 'Save'],
@@ -28,6 +32,14 @@ export function goToEnd(): void {
   seek(Math.max(0, projectDuration(project) - ticksPerFrame(project.frameRate)));
 }
 
+export function splitAtPlayhead(): void {
+  const { tick } = playback.get();
+  const target = splitTarget(getProject(), selectedClipId(editor.get()), tick);
+  if (!('clipId' in target)) return;
+  pause();
+  actions.splitClip(target.clipId, tick);
+}
+
 export function useShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -39,7 +51,7 @@ export function useShortcuts(): void {
         void saveNow();
         return;
       }
-      if (ui.get().dialog || ui.get().tour) return;
+      if (event.altKey || ui.get().dialog || ui.get().tour) return;
       // Text boxes keep every key. Sliders and menus keep plain keys but still allow Undo.
       const isControl = target.matches('input[type="range"], input[type="checkbox"], input[type="color"], select');
       if (isControl ? !mod : target.matches('input, textarea')) return;
@@ -63,6 +75,10 @@ export function useShortcuts(): void {
         case 'arrowright':
           run(() => (event.shiftKey ? seek(playback.get().tick + direction * TICKS_PER_SECOND) : stepFrames(direction)));
           break;
+        case 's': run(splitAtPlayhead); break;
+        case '[': if (clip) run(() => actions.trimClip(clip, 'start', playback.get().tick)); break;
+        case ']': if (clip) run(() => actions.trimClip(clip, 'end', playback.get().tick)); break;
+        case 'n': run(() => preferences.set({ snapping: !preferences.get().snapping })); break;
         case 'home': run(() => seek(0)); break;
         case 'end': run(goToEnd); break;
         case 'delete':
