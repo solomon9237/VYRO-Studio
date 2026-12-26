@@ -5,6 +5,7 @@ import { createProject, parseProject, toCanvasSize } from '../src/core/project.t
 import { formatTimecode, snapToFrame, TICKS_PER_SECOND, ticksPerFrame } from '../src/core/time.ts';
 import { visibleClips } from '../src/engine/compositor.ts';
 import { wrapText } from '../src/engine/textLayout.ts';
+import { cropToAspect, croppedSize, gainAt, isTimed, sourceAt } from '../src/core/source.ts';
 import { snap, snapTargets } from '../src/core/snapping.ts';
 import { amend, closeGesture, record, redo, startHistory, undo } from '../src/store/history.ts';
 import { containSize, coverScale } from '../src/engine/compositor.ts';
@@ -270,4 +271,98 @@ test('files land on the chosen track in the nearest space', () => {
   const drop = ops.dropMediaClip(project, 'i', trackOf(project, 'video'), 8 * S)!;
   assert.equal(ops.findClip(drop.project, drop.clipId)!.start, 10 * S);
   assert.equal(ops.dropMediaClip(project, 'a', trackOf(project, 'video'), 0), null);
+});
+
+const timed = (project: ReturnType<typeof createProject>, id: string) => {
+  const clip = ops.findClip(project, id);
+  if (!clip || !isTimed(clip)) throw new Error('not a timed clip');
+  return clip;
+};
+
+test('speed keeps the same part of the file and makes room for later clips', () => {
+  const a = ops.addMediaClip(withMedia(), 0, 'v')!;
+  const b = ops.addMediaClip(a.project, 0, 'i')!;
+  const slow = ops.setSpeed(b.project, a.clipId, 0.5);
+  assert.equal(timed(slow, a.clipId).duration, 20 * S);
+  assert.equal(ops.findClip(slow, b.clipId)!.start, 20 * S);
+  const fast = ops.setSpeed(b.project, a.clipId, 2);
+  assert.equal(timed(fast, a.clipId).duration, 5 * S);
+  assert.equal(ops.findClip(fast, b.clipId)!.start, 10 * S);
+  assert.equal(sourceAt(timed(fast, a.clipId), 2 * S, 20), 4 * S);
+  // A sped-up clip cannot be stretched past its file.
+  assert.equal(ops.trimClip(fast, a.clipId, 'end', 9 * S), fast);
+});
+
+test('trimming a fast clip moves through the file at its speed', () => {
+  const a = ops.addMediaClip(withMedia(), 0, 'v')!;
+  const trimmed = ops.trimClip(ops.setSpeed(a.project, a.clipId, 2), a.clipId, 'start', S);
+  assert.deepEqual([timed(trimmed, a.clipId).sourceStart, timed(trimmed, a.clipId).duration], [2 * S, 4 * S]);
+  const back = ops.trimClip(trimmed, a.clipId, 'start', 0);
+  assert.equal(timed(back, a.clipId).sourceStart, 0);
+});
+
+test('a reversed clip runs from the end of its part to the beginning', () => {
+  const a = ops.addMediaClip(withMedia(), 0, 'v')!;
+  const reversed = ops.updateMedia(a.project, a.clipId, { reversed: true });
+  assert.equal(sourceAt(timed(reversed, a.clipId), 0, 20), 10 * S - 20);
+  assert.equal(sourceAt(timed(reversed, a.clipId), 10 * S - 20, 20), 0);
+  // Cutting its start removes the end of the file, and the rest stays in place.
+  const trimmed = ops.trimClip(reversed, a.clipId, 'start', 3 * S);
+  assert.equal(sourceAt(timed(trimmed, a.clipId), 5 * S, 20), sourceAt(timed(reversed, a.clipId), 5 * S, 20));
+  const ended = ops.trimClip(reversed, a.clipId, 'end', 6 * S);
+  assert.equal(sourceAt(timed(ended, a.clipId), 5 * S, 20), sourceAt(timed(reversed, a.clipId), 5 * S, 20));
+  const split = ops.splitClip(reversed, a.clipId, 4 * S)!;
+  for (const [id, at] of [[a.clipId, 2 * S], [split.clipId, 7 * S]] as const) {
+    assert.equal(sourceAt(timed(split.project, id), at, 20), sourceAt(timed(reversed, a.clipId), at, 20));
+  }
+  assert.equal(gainAt(timed(reversed, a.clipId), S), 0);
+});
+
+test('fades rise and fall, and a split leaves the cut clean', () => {
+  const a = ops.addMediaClip(withMedia(), 0, 'v')!;
+  const faded = ops.updateMedia(a.project, a.clipId, { volume: 0.8, fadeIn: 2 * S, fadeOut: 4 * S });
+  const at = (seconds: number) => Number(gainAt(timed(faded, a.clipId), seconds * S).toFixed(3));
+  assert.deepEqual([at(0), at(1), at(5), at(8), at(10)], [0, 0.4, 0.8, 0.4, 0]);
+  const split = ops.splitClip(faded, a.clipId, 5 * S)!;
+  assert.deepEqual([timed(split.project, a.clipId).fadeIn, timed(split.project, a.clipId).fadeOut], [2 * S, 0]);
+  assert.deepEqual([timed(split.project, split.clipId).fadeIn, timed(split.project, split.clipId).fadeOut], [0, 4 * S]);
+  assert.deepEqual(ops.joinNext(split.project, a.clipId).clips, faded.clips);
+});
+
+test('only parts that continue each other can be joined', () => {
+  const a = ops.addMediaClip(withMedia(), 0, 'v')!;
+  const twice = ops.addMediaClip(a.project, 0, 'v')!;
+  assert.equal(ops.continuation(twice.project, a.clipId), undefined);
+  const reversed = ops.updateMedia(a.project, a.clipId, { reversed: true });
+  const split = ops.splitClip(reversed, a.clipId, 4 * S)!;
+  assert.deepEqual(ops.joinNext(split.project, a.clipId).clips, reversed.clips);
+});
+
+test('separated sound matches the video and silences it', () => {
+  const a = ops.addMediaClip(withMedia(), 0, 'v')!;
+  const trimmed = ops.trimClip(a.project, a.clipId, 'start', 2 * S);
+  const result = ops.separateSound(trimmed, a.clipId)!;
+  const sound = timed(result.project, result.clipId);
+  assert.deepEqual([sound.kind, sound.start, sound.sourceStart, sound.duration], ['audio', 2 * S, 2 * S, 8 * S]);
+  assert.equal(timed(result.project, a.clipId).volume, 0);
+  assert.deepEqual(parseProject(JSON.parse(JSON.stringify(result.project))), result.project);
+});
+
+test('settings a clip does not have are ignored', () => {
+  const image = ops.addMediaClip(withMedia(), 0, 'i')!;
+  assert.equal(ops.updateMedia(image.project, image.clipId, { volume: 0.5, reversed: true }), image.project);
+});
+
+test('centred crops reach the shape asked for', () => {
+  for (const aspect of [9 / 16, 1, 16 / 9, 2.4]) {
+    const { width, height } = croppedSize({ width: 1920, height: 1080 }, cropToAspect({ width: 1920, height: 1080 }, aspect));
+    assert.ok(Math.abs(width / height - aspect) < 1e-9);
+  }
+});
+
+test('projects from version 2 still open', () => {
+  const project = ops.addMediaClip(ops.addMediaClip(withMedia(), 0, 'v')!.project, 0, 'a')!.project;
+  const drop = new Set(['speed', 'volume', 'fadeIn', 'fadeOut', 'crop', 'color', 'reversed']);
+  const old = { ...project, schemaVersion: 2, clips: project.clips.map((clip) => Object.fromEntries(Object.entries(clip).filter(([key]) => !drop.has(key)))) };
+  assert.deepEqual(parseProject(old), project);
 });

@@ -4,7 +4,7 @@
  *
  * All times are whole "ticks" (see core/time.ts), never floating-point seconds.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export type AspectId = '9:16' | '16:9' | '1:1' | '4:5' | 'custom';
 export type FrameRate = 24 | 25 | 30 | 60;
@@ -61,22 +61,52 @@ export interface TextClip extends VisualClip {
   align: TextAlign;
 }
 
-export interface VideoClip extends VisualClip {
+/** Amounts cut from each side, as a fraction of the picture. */
+export interface Crop {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Each from -100 to 100. Zero leaves the picture as it was filmed. */
+export interface ColorAdjust {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+}
+
+interface PictureClip extends VisualClip {
+  mediaId: string;
+  crop: Crop;
+  color: ColorAdjust;
+}
+
+/** A clip that plays part of a file, from sourceStart for duration × speed. */
+interface TimedSource {
+  mediaId: string;
+  sourceStart: number;
+  /** 1 is normal, 2 is twice as fast. */
+  speed: number;
+  /** 1 is the original level, up to 2. */
+  volume: number;
+  fadeIn: number;
+  fadeOut: number;
+}
+
+export interface VideoClip extends PictureClip, TimedSource {
   kind: 'video';
-  mediaId: string;
-  /** Where in the source file this clip begins. */
-  sourceStart: number;
+  /** Plays the same part of the file backwards, without sound. */
+  reversed: boolean;
 }
 
-export interface ImageClip extends VisualClip {
+export interface ImageClip extends PictureClip {
   kind: 'image';
-  mediaId: string;
 }
 
-export interface AudioClip extends ClipBase {
+/** Its file can also be a video, when the sound was separated from the picture. */
+export interface AudioClip extends ClipBase, TimedSource {
   kind: 'audio';
-  mediaId: string;
-  sourceStart: number;
 }
 
 export type MediaClip = VideoClip | ImageClip | AudioClip;

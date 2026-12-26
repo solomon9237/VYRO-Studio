@@ -1,4 +1,6 @@
 import type { Clip, MediaAsset, Project, TextClip } from '../types/project.ts';
+import { croppedSize, isNeutral } from '../core/source.ts';
+import { adjustColor } from './effects/colorPass.ts';
 import { wrapText } from './textLayout.ts';
 
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -46,8 +48,18 @@ export function drawFrame(ctx: Context, project: Project, tick: number, picture:
       const source = picture(clip);
       const asset = project.media.find((item) => item.id === clip.mediaId);
       if (source && asset) {
-        const fit = containSize(asset, width, height);
-        ctx.drawImage(source, -fit.width / 2, -fit.height / 2, fit.width, fit.height);
+        const fit = containSize(croppedSize(asset, clip.crop), width, height);
+        // The picture can be smaller than its file, so crop by fraction rather than by pixel.
+        const natural = sizeOf(source);
+        const visible = croppedSize(natural, clip.crop);
+        const detail = Math.min(1, (fit.width * zoom * scale) / visible.width);
+        const image = isNeutral(clip.color) ? source : adjustColor(source, natural, detail, clip.color);
+        const ratio = sizeOf(image).width / natural.width;
+        ctx.drawImage(
+          image,
+          natural.width * clip.crop.left * ratio, natural.height * clip.crop.top * ratio, visible.width * ratio, visible.height * ratio,
+          -fit.width / 2, -fit.height / 2, fit.width, fit.height,
+        );
       }
     }
     ctx.restore();
@@ -55,6 +67,12 @@ export function drawFrame(ctx: Context, project: Project, tick: number, picture:
 }
 
 type Size = Pick<MediaAsset, 'width' | 'height'>;
+
+function sizeOf(source: CanvasImageSource): Size {
+  if (source instanceof HTMLVideoElement) return { width: source.videoWidth, height: source.videoHeight };
+  if (source instanceof HTMLImageElement) return { width: source.naturalWidth, height: source.naturalHeight };
+  return { width: Number((source as HTMLCanvasElement).width), height: Number((source as HTMLCanvasElement).height) };
+}
 
 /** Largest size that shows the whole picture. This is what a scale of 1 means. */
 export function containSize(asset: Size, width: number, height: number): Size {

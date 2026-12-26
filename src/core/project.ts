@@ -1,3 +1,4 @@
+import { NEUTRAL_COLOR, NO_CROP } from './source.ts';
 import { SCHEMA_VERSION } from '../types/project.ts';
 import type { AspectId, CanvasSettings, MediaAsset, Project, Track, TrackKind } from '../types/project.ts';
 
@@ -88,14 +89,34 @@ function isClip(value: unknown, trackIds: Set<unknown>, mediaKinds: Map<unknown,
       ['left', 'center', 'right'].includes(value.align as string)
     );
   }
-  return mediaKinds.get(value.mediaId) === value.kind && (value.kind === 'image' || isTick(value.sourceStart));
+  const fileKind = mediaKinds.get(value.mediaId);
+  if (fileKind !== value.kind && !(value.kind === 'audio' && fileKind === 'video')) return false;
+  if (value.kind !== 'audio') {
+    const { crop, color } = value;
+    if (!isObject(crop) || ![crop.left, crop.top, crop.right, crop.bottom].every(isNumber)) return false;
+    if (!isObject(color) || ![color.brightness, color.contrast, color.saturation].every(isNumber)) return false;
+  }
+  if (value.kind === 'image') return true;
+  if (value.kind === 'video' && typeof value.reversed !== 'boolean') return false;
+  return (
+    [value.sourceStart, value.fadeIn, value.fadeOut].every(isTick) &&
+    isNumber(value.speed) && value.speed > 0 && isNumber(value.volume) && value.volume >= 0
+  );
 }
 
 /** Brings a project saved by an older version up to date. */
-function upgrade(value: Record<string, unknown>): Record<string, unknown> {
+function upgrade(input: Record<string, unknown>): Record<string, unknown> {
+  let value = input;
   if (value.schemaVersion === 1 && Array.isArray(value.tracks)) {
     const tracks = value.tracks.map((track: unknown) => (isObject(track) ? { ...track, muted: false } : track));
-    return { ...value, schemaVersion: 2, tracks, media: [] };
+    value = { ...value, schemaVersion: 2, tracks, media: [] };
+  }
+  if (value.schemaVersion === 2 && Array.isArray(value.clips)) {
+    const sound = { speed: 1, volume: 1, fadeIn: 0, fadeOut: 0 };
+    const picture = { crop: NO_CROP, color: NEUTRAL_COLOR };
+    const added: Record<string, object> = { video: { ...sound, ...picture, reversed: false }, image: picture, audio: sound };
+    const clips = value.clips.map((clip: unknown) => (isObject(clip) ? { ...clip, ...added[String(clip.kind)] } : clip));
+    value = { ...value, schemaVersion: 3, clips };
   }
   return value;
 }

@@ -27,6 +27,7 @@ export function Timeline({ compact }: { compact: boolean }) {
   const clipId = useStore(editor, selectedClipId);
   const trackId = useStore(editor, selectedTrackId);
   const files = useStore(library, (state) => state.files);
+  const peaks = useStore(library, (state) => state.peaks);
   const zoom = useStore(preferences, (state) => clampZoom(state.pixelsPerSecond));
   const scroller = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
@@ -45,13 +46,13 @@ export function Timeline({ compact }: { compact: boolean }) {
   const clipsByTrack = useMemo(() => {
     const view = (clip: Clip): ClipView => {
       const file = clip.kind === 'text' ? undefined : files[clip.mediaId];
-      return { clip, name: clipName(project, clip), missing: clip.kind !== 'text' && !file, thumbnailUrl: file?.thumbnailUrl ?? null };
+      return { clip, name: clipName(project, clip), missing: clip.kind !== 'text' && !file, thumbnailUrl: clip.kind === 'audio' ? null : (file?.thumbnailUrl ?? null), peaks: clip.kind === 'text' ? undefined : peaks[clip.mediaId] };
     };
     // A clip in hand stays in the row where the drag began and is shifted into place.
     // Moving it between rows would recreate its element and break the touch.
     const rowOf = (clip: Clip) => (clip.id === drag?.clipId ? drag.homeTrackId : clip.trackId);
     return new Map(project.tracks.map((track) => [track.id, project.clips.filter((clip) => rowOf(clip) === track.id).map(view)]));
-  }, [project, files, drag?.clipId, drag?.homeTrackId]);
+  }, [project, files, peaks, drag?.clipId, drag?.homeTrackId]);
   const rowIndex = (id: string | undefined) => project.tracks.findIndex((track) => track.id === id);
   const dragRows = drag ? rowIndex(findClip(project, drag.clipId)?.trackId) - rowIndex(drag.homeTrackId) : 0;
   const clip = findClip(project, clipId);

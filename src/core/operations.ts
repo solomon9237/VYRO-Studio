@@ -1,5 +1,6 @@
-import type { CanvasSettings, Clip, MediaAsset, Project, TextClip, Track, TrackKind, Transform } from '../types/project.ts';
+import type { AudioClip, CanvasSettings, Clip, ColorAdjust, Crop, MediaAsset, Project, TextClip, Track, TrackKind, Transform } from '../types/project.ts';
 import { createId, createTrack } from './project.ts';
+import { isReversed, isTimed, MAX_SPEED, MIN_SPEED, NEUTRAL_COLOR, NO_CROP } from './source.ts';
 import { floorToFrame, snapToFrame, ticksPerFrame, TICKS_PER_SECOND } from './time.ts';
 
 /**
@@ -76,9 +77,11 @@ export const assetClipTicks = (project: Project, asset: MediaAsset): number =>
 function createMediaClip(asset: MediaAsset, trackId: string, start: number, duration: number, scale: number): Clip {
   const base = { id: createId(), trackId, start, duration, mediaId: asset.id };
   const transform = { x: 0, y: 0, scale, rotation: 0, opacity: 1 };
-  if (asset.kind === 'audio') return { ...base, kind: 'audio', sourceStart: 0 };
-  if (asset.kind === 'image') return { ...base, kind: 'image', transform };
-  return { ...base, kind: 'video', sourceStart: 0, transform };
+  const sound = { sourceStart: 0, speed: 1, volume: 1, fadeIn: 0, fadeOut: 0 };
+  const picture = { transform, crop: NO_CROP, color: NEUTRAL_COLOR };
+  if (asset.kind === 'audio') return { ...base, ...sound, kind: 'audio' };
+  if (asset.kind === 'image') return { ...base, ...picture, kind: 'image' };
+  return { ...base, ...sound, ...picture, kind: 'video', reversed: false };
 }
 
 /**
@@ -150,11 +153,21 @@ export function updateTransform(project: Project, id: string, patch: Partial<Tra
   return replaceClip(project, { ...clip, transform: { ...clip.transform, ...patch } });
 }
 
-/** Longest this clip can be. Video and sound cannot run past the end of their file. */
-function longestDuration(project: Project, clip: Clip): number {
-  if (clip.kind !== 'video' && clip.kind !== 'audio') return Infinity;
-  const source = findAsset(project, clip.mediaId)?.duration ?? 0;
-  return Math.max(ticksPerFrame(project.frameRate), floorToFrame(source - clip.sourceStart, project.frameRate));
+/** How much further a clip could reach at each end before its file runs out. */
+function spare(project: Project, clip: Clip): { before: number; after: number } {
+  if (!isTimed(clip)) return { before: Infinity, after: Infinity };
+  const length = findAsset(project, clip.mediaId)?.duration ?? 0;
+  const head = Math.max(0, clip.sourceStart / clip.speed);
+  const tail = Math.max(0, (length - clip.sourceStart) / clip.speed - clip.duration);
+  // Played backwards, the start of the clip is the end of the file.
+  return isReversed(clip) ? { before: tail, after: head } : { before: head, after: tail };
+}
+
+/** Changes where a clip starts and ends while every moment that remains keeps its place. */
+function resize(clip: Clip, start: number, duration: number): Clip {
+  if (!isTimed(clip)) return { ...clip, start, duration };
+  const cut = isReversed(clip) ? clip.start + clip.duration - (start + duration) : start - clip.start;
+  return { ...clip, start, duration, sourceStart: Math.max(0, Math.round(clip.sourceStart + cut * clip.speed)) };
 }
 
 /** Moves or resizes a clip, stopping at its neighbours so clips on a track never overlap. */
@@ -167,13 +180,89 @@ export function setClipTiming(project: Project, id: string, timing: { start?: nu
   const ceiling = Math.min(Infinity, ...others.filter((o) => o.start > clip.start).map((o) => o.start));
 
   const wanted = Math.max(frame, snapToFrame(timing.duration ?? clip.duration, project.frameRate));
-  let duration = Math.min(wanted, longestDuration(project, clip));
+  let duration = Math.min(wanted, clip.duration + floorToFrame(spare(project, clip).after, project.frameRate));
   let start = snapToFrame(timing.start ?? clip.start, project.frameRate);
   if (timing.duration === undefined) start = Math.min(start, ceiling - duration);
   start = Math.max(floor, start);
   duration = Math.min(duration, ceiling - start);
   if (start === clip.start && duration === clip.duration) return project;
-  return replaceClip(project, { ...clip, start, duration });
+  return replaceClip(project, resize({ ...clip, start }, start, duration));
+}
+
+export interface MediaPatch {
+  volume?: number;
+  fadeIn?: number;
+  fadeOut?: number;
+  crop?: Crop;
+  color?: ColorAdjust;
+  reversed?: boolean;
+}
+
+/** Changes sound and picture settings. Settings a clip does not have are ignored. */
+export function updateMedia(project: Project, id: string, patch: MediaPatch): Project {
+  const clip = findClip(project, id);
+  if (!clip || clip.kind === 'text' || isClipLocked(project, clip)) return project;
+  const known = Object.fromEntries(Object.entries(patch).filter(([key]) => key in clip)) as Partial<Clip>;
+  return changes(clip, known) ? replaceClip(project, { ...clip, ...known } as Clip) : project;
+}
+
+/**
+ * Changes speed while showing the same part of the file, so the clip gets shorter or
+ * longer. If it would run into the clips after it, they move along to make room.
+ */
+export function setSpeed(project: Project, id: string, speed: number): Project {
+  const clip = findClip(project, id);
+  if (!clip || !isTimed(clip) || isClipLocked(project, clip)) return project;
+  const next = Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round(speed * 100) / 100));
+  if (next === clip.speed) return project;
+  const frame = ticksPerFrame(project.frameRate);
+  const length = findAsset(project, clip.mediaId)?.duration ?? 0;
+  const available = floorToFrame((length - clip.sourceStart) / next, project.frameRate);
+  const wanted = snapToFrame((clip.duration * clip.speed) / next, project.frameRate);
+  const duration = Math.max(frame, Math.min(wanted, available));
+
+  const isLater = (other: Clip) => other.trackId === clip.trackId && other.start > clip.start;
+  const nextStart = Math.min(Infinity, ...project.clips.filter(isLater).map((other) => other.start));
+  const shift = Math.max(0, clip.start + duration - nextStart);
+  const clips = project.clips.map((other) => {
+    if (other.id === id) return { ...clip, speed: next, duration };
+    return shift > 0 && isLater(other) ? { ...other, start: other.start + shift } : other;
+  });
+  return { ...project, clips };
+}
+
+/** Puts a video's sound on an audio track of its own and silences the original. */
+export function separateSound(project: Project, id: string): { project: Project; clipId: string } | null {
+  const clip = findClip(project, id);
+  if (clip?.kind !== 'video' || clip.reversed || isClipLocked(project, clip)) return null;
+  const { trackId, tracks } = roomyTrack(project, 'audio', clip.start, clip.duration);
+  const { start, duration, mediaId, sourceStart, speed, volume, fadeIn, fadeOut } = clip;
+  const sound: AudioClip = { id: createId(), kind: 'audio', trackId, start, duration, mediaId, sourceStart, speed, volume, fadeIn, fadeOut };
+  const silenced = replaceClip(project, { ...clip, volume: 0 });
+  return { project: { ...silenced, tracks, clips: [...silenced.clips, sound] }, clipId: sound.id };
+}
+
+/** The clip that directly continues this one, as after a split, or undefined. */
+export function continuation(project: Project, id: string): Clip | undefined {
+  const clip = findClip(project, id);
+  if (!clip || clip.kind === 'text') return undefined;
+  const next = project.clips.find((other) => other.trackId === clip.trackId && other.start === clip.start + clip.duration);
+  if (!next || next.kind !== clip.kind || next.mediaId !== clip.mediaId) return undefined;
+  if (!isTimed(clip) || !isTimed(next)) return next;
+  if (next.speed !== clip.speed || isReversed(next) !== isReversed(clip)) return undefined;
+  const [first, second] = isReversed(clip) ? [next, clip] : [clip, next];
+  // Speeds that do not divide evenly can leave the parts a tick or two out.
+  return Math.abs(first.sourceStart + first.duration * first.speed - second.sourceStart) <= 2 ? next : undefined;
+}
+
+/** Joins a clip with the one that continues it, keeping the first clip's settings. */
+export function joinNext(project: Project, id: string): Project {
+  const clip = findClip(project, id);
+  const next = continuation(project, id);
+  if (!clip || !next || isClipLocked(project, clip)) return project;
+  const joined = resize(clip, clip.start, clip.duration + next.duration);
+  const whole = isTimed(joined) && isTimed(next) ? { ...joined, fadeOut: next.fadeOut } : joined;
+  return { ...project, clips: project.clips.filter((other) => other.id !== next.id).map((other) => (other.id === id ? whole : other)) };
 }
 
 export function removeClip(project: Project, id: string): Project {
@@ -268,13 +357,11 @@ export function trimClip(project: Project, id: string, edge: 'start' | 'end', to
 
   const end = clip.start + clip.duration;
   const before = project.clips.filter((other) => other.trackId === clip.trackId && other.id !== id && other.start < clip.start);
-  const hasSource = clip.kind === 'video' || clip.kind === 'audio';
   // Cannot reach past the clip before it, the start of the project, or the start of its file.
-  const earliest = Math.max(0, hasSource ? clip.start - clip.sourceStart : 0, ...before.map((other) => other.start + other.duration));
+  const reach = clip.start - floorToFrame(Math.min(clip.start, spare(project, clip).before), project.frameRate);
+  const earliest = Math.max(0, reach, ...before.map((other) => other.start + other.duration));
   const start = Math.min(end - ticksPerFrame(project.frameRate), Math.max(earliest, snapToFrame(to, project.frameRate)));
-  if (start === clip.start) return project;
-  const timing = { start, duration: end - start };
-  return replaceClip(project, hasSource ? { ...clip, ...timing, sourceStart: clip.sourceStart + start - clip.start } : { ...clip, ...timing });
+  return start === clip.start ? project : replaceClip(project, resize(clip, start, end - start));
 }
 
 /** Cuts a clip in two. Returns null unless both parts would be at least a frame long. */
@@ -285,13 +372,13 @@ export function splitClip(project: Project, id: string, at: number): { project: 
   const first = cut - clip.start;
   const frame = ticksPerFrame(project.frameRate);
   if (first < frame || clip.duration - first < frame) return null;
-  const timing = { id: createId(), start: cut, duration: clip.duration - first };
-  const second: Clip =
-    clip.kind === 'video' || clip.kind === 'audio'
-      ? { ...clip, ...timing, sourceStart: clip.sourceStart + first }
-      : { ...clip, ...timing };
-  const shortened = replaceClip(project, { ...clip, duration: first });
-  return { project: { ...shortened, clips: [...shortened.clips, second] }, clipId: second.id };
+  const left = resize(clip, clip.start, first);
+  const right = { ...resize(clip, cut, clip.duration - first), id: createId() };
+  // A fade belongs to the outer ends, not to the cut.
+  if (isTimed(left)) left.fadeOut = 0;
+  if (isTimed(right)) right.fadeIn = 0;
+  const shortened = replaceClip(project, left);
+  return { project: { ...shortened, clips: [...shortened.clips, right] }, clipId: right.id };
 }
 
 /** The clip a split would cut: the selected one, or the only one under the playhead. */

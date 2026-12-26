@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -50,6 +51,21 @@ export function Section({ title, children }: { title: string; children: ReactNod
       <h3 className="text-sm font-medium">{title}</h3>
       {children}
     </section>
+  );
+}
+
+/** Folds left open stay open when another clip is selected. */
+const openFolds = new Set(['Sound']);
+
+export function Fold({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details open={openFolds.has(title)} onToggle={(event) => { if (event.currentTarget.open) openFolds.add(title); else openFolds.delete(title); }} className="group border-b border-line last:border-0">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium outline-offset-[-2px] hover:bg-raised/50 [&::-webkit-details-marker]:hidden">
+        {title}
+        <ChevronDown size={16} aria-hidden className="text-dim transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="space-y-3 px-4 pb-4">{children}</div>
+    </details>
   );
 }
 

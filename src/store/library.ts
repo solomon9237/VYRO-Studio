@@ -1,9 +1,10 @@
 import { findAsset } from '../core/operations.ts';
 import { createId } from '../core/project.ts';
 import { floorToFrame, TICKS_PER_SECOND } from '../core/time.ts';
-import { probeFile } from '../engine/media/probe.ts';
+import { measurePeaks } from '../engine/audio/peaks.ts';
+import { kindOf, probeFile } from '../engine/media/probe.ts';
 import type { Probe } from '../engine/media/probe.ts';
-import { clearUnusedMedia, loadMedia, saveMedia } from '../storage/mediaDb.ts';
+import { clearUnusedMedia, loadMedia, loadWaveform, saveMedia, saveWaveform } from '../storage/mediaDb.ts';
 import type { MediaAsset } from '../types/project.ts';
 import { createStore } from './createStore.ts';
 import { actions, getProject } from './editor.ts';
@@ -20,10 +21,12 @@ interface LibraryState {
   files: Record<string, OpenFile>;
   /** Names of files being read now. */
   importing: string[];
+  /** Loudness over time, for drawing waveforms. Missing until measured. */
+  peaks: Record<string, Uint8Array>;
   problems: { id: string; file: string; message: string }[];
 }
 
-export const library = createStore<LibraryState>({ files: {}, importing: [], problems: [] });
+export const library = createStore<LibraryState>({ files: {}, importing: [], peaks: {}, problems: [] });
 
 function setFile(id: string, file: OpenFile): void {
   library.set({ files: { ...library.get().files, [id]: file } });
@@ -49,6 +52,7 @@ async function open(id: string, file: File, url: string, thumbnail: Blob | null)
   const opened = { url, thumbnailUrl: thumbnail && URL.createObjectURL(thumbnail) };
   setFile(id, { ...opened, copy: 'saving' });
   if (previous) release(previous);
+  if (kindOf(file) !== 'image') queueWaveform(id, file, true);
   try {
     await saveMedia({ id, file, thumbnail, addedAt: Date.now() });
     setFile(id, { ...opened, copy: 'saved' });
@@ -57,6 +61,25 @@ async function open(id: string, file: File, url: string, thumbnail: Blob | null)
     setFile(id, { ...opened, copy: 'session' });
     report(file.name, 'There was not enough browser storage to keep a copy. You can edit with it now, but you will need to choose it again after a refresh.');
   }
+}
+
+let measuring: Promise<void> = Promise.resolve();
+
+/** One at a time in the background, because decoding sound needs a lot of memory. */
+function queueWaveform(id: string, file: Blob, isNew: boolean): void {
+  measuring = measuring.then(async () => {
+    try {
+      let peaks = isNew ? null : await loadWaveform(id);
+      if (!peaks) {
+        peaks = await measurePeaks(file);
+        if (!peaks) return;
+        await saveWaveform(id, peaks).catch(() => undefined);
+      }
+      library.set({ peaks: { ...library.get().peaks, [id]: peaks } });
+    } catch {
+      // Some files play but cannot be measured. They simply have no waveform.
+    }
+  });
 }
 
 function release(file: OpenFile): void {
@@ -121,5 +144,7 @@ export async function restoreFiles(): Promise<void> {
     files[id] = { url: URL.createObjectURL(file), thumbnailUrl: thumbnail && URL.createObjectURL(thumbnail), copy: 'saved' };
   }
   library.set({ files });
+  const timed = new Set(getProject().media.filter((asset) => asset.kind !== 'image').map((asset) => asset.id));
+  for (const { id, file } of records) if (timed.has(id)) queueWaveform(id, file, false);
   void clearUnusedMedia().catch((error: unknown) => console.error('Unused files could not be cleared', error));
 }

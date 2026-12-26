@@ -48,6 +48,13 @@ Three requirements shape everything else:
 - A clip dropped where it does not fit settles in the nearest free space. Clips never overlap on a track.
 - On touch, tapping selects a clip and only a selected clip can be dragged, so swiping still scrolls the timeline.
 
+### How picture and sound tools work
+
+- **Speed, trim, split and reverse** all go through `sourceAt` in `core/source.ts`, which says which moment of the file belongs at a moment of the project. Export will use the same function.
+- **Volume and fades** go through `gainAt` in the same file. The preview applies it with Web Audio, because iPhones ignore an element's own volume.
+- **Colour** runs in a WebGL shader, because Safari does not support the canvas `filter` property.
+- **Waveforms** are measured once in the background and stored. Files over 200 MB have none, since measuring needs the whole file in memory.
+
 ### One change to the brief: export engine
 
 The brief names FFmpeg.wasm as the export engine. The recommendation is **WebCodecs first, with FFmpeg.wasm as the fallback**. WebCodecs uses the encoder built into the browser, often hardware-accelerated. FFmpeg.wasm encodes on the CPU inside WebAssembly, which is much slower and limited in memory. Phase 6 should measure both on a real phone before this is final.
@@ -69,10 +76,13 @@ src/
     project.ts                Create and validate projects, format presets
     operations.ts             Every edit
     snapping.ts               Lines clips up with each other
+    source.ts                 Which moment of a file a clip shows, and how loud it is
   engine/                     Time and pixels
     compositor.ts             Draws a frame
     textLayout.ts             Line wrapping
     playback.ts               Clock, play, seek
+    audio/                    Volume through Web Audio, waveform measuring
+    effects/colorPass.ts      Colour adjustment with WebGL
     media/probe.ts            Checks a file and makes its thumbnail
     media/mediaEngine.ts      Keeps video and sound in step with the playhead
   store/                      App state
@@ -86,7 +96,7 @@ src/
   components/                 ui, layout, panels, preview, inspector, timeline, dialogs, onboarding
 ```
 
-Later phases add `engine/audio/` (Web Audio graph), `engine/effects/`, `engine/export/` and `workers/`.
+Later phases add `engine/export/` and `workers/`.
 
 ## 4. Libraries
 
@@ -111,7 +121,7 @@ Confirm each licence when it is installed. The FFmpeg core includes the GPL x264
 | Browser AAC audio encoding is missing in Firefox and on desktop Linux | Those browsers cannot make a standard MP4 alone | Encode audio with FFmpeg.wasm there |
 | Multi-threaded FFmpeg.wasm needs special server headers | GitHub Pages cannot send them | Use the single-threaded core |
 | Some MOV files (HEVC, ProRes) do not decode in every browser | Import can fail | Test each file on import and explain the problem |
-| Reversing video needs frames in backwards order | Heavy on memory | Process in short sections |
+| Browsers cannot play video backwards | A reversed clip is previewed by seeking frame by frame. 1080p gave about 6 pictures a second on a slow two-core test machine | Export will draw every frame in order, so it is unaffected. Reversed clips have no sound |
 | 60 fps and many layers depend on the device | Preview can drop frames | Preview quality setting, already in place. Export is unaffected |
 | Browsers may delete site data when storage is low | Projects could be lost | Request persistent storage and add project file backup in Phase 7 |
 | Background tabs are slowed down | Long exports can stall | Encode in a Web Worker and ask the user to keep the tab open |
@@ -124,7 +134,7 @@ Confirm each licence when it is installed. The FFmpeg core includes the GPL x264
 | **1. Architecture and interface** | Layouts, project format, undo, autosave, drawing engine, text clips, tracks, playback clock | **Built** |
 | **2. Import and preview** | Media library, video, image and audio clips, thumbnails, clear errors | **Built.** Tested in desktop Chrome; still to confirm on real iPhone and Android devices |
 | **3. Timeline editing** | Drag, trim, split, snapping, reorder tracks, drag from library | **Built.** Tested with mouse and simulated touch in desktop Chrome; still to confirm on real phones |
-| 4. Video and audio tools | Crop, speed, reverse, colour, volume, fades, waveforms, audio extraction | Sound and picture stay in sync after a speed change |
+| **4. Video and audio tools** | Crop, speed, reverse, colour, volume, fades, waveforms, separating sound, joining split parts | **Built.** Pixels and sound levels measured in desktop Chrome; still to confirm on real phones |
 | 5. Text, transitions, effects | Fonts, text styling, captions, stickers, transitions, filters, keyframes | Each effect looks the same in preview and in an exported frame |
 | 6. Export | MP4 at 720p and 1080p, 30 and 60 fps, real progress, time left, cancel | Exported files play on Android, iPhone and Windows |
 | 7. Projects | Project list, create, reopen, duplicate, delete, backup file | A project survives a refresh, a crash and a move to another device |

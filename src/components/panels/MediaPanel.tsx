@@ -82,7 +82,7 @@ export function MediaPanel({ audioOnly }: { audioOnly: boolean }) {
           {media.length > 0 ? `No ${active === 'all' ? '' : active} files yet.` : `Your ${audioOnly ? 'music and sound' : 'videos, images and music'} will appear here. Files stay on this device and are never uploaded.`}
         </p>
       )}
-      {audioOnly && <p className="text-sm text-dim">Volume and fades arrive in Phase 4. You can mute a track now.</p>}
+      {audioOnly && <p className="text-sm text-dim">Select a clip on the timeline to change its volume, fades and speed.</p>}
     </div>
   );
 }

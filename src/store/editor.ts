@@ -89,6 +89,13 @@ export const actions = {
     const result = ops.dropMediaClip(getProject(), assetId, trackId, start);
     if (result) apply(result.project, null, { type: 'clip', id: result.clipId });
   },
+  updateMedia: (id: string, patch: ops.MediaPatch, gesture?: string) => apply(ops.updateMedia(getProject(), id, patch), gesture),
+  setSpeed: (id: string, speed: number) => apply(ops.setSpeed(getProject(), id, speed)),
+  separateSound: (id: string) => {
+    const result = ops.separateSound(getProject(), id);
+    if (result) apply(result.project, null, { type: 'clip', id: result.clipId });
+  },
+  joinNext: (id: string) => apply(ops.joinNext(getProject(), id)),
   splitClip: (id: string, at: number) => {
     const result = ops.splitClip(getProject(), id, at);
     if (result) apply(result.project, null, { type: 'clip', id: result.clipId });

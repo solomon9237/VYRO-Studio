@@ -1,6 +1,10 @@
-import { toSeconds, TICKS_PER_SECOND } from '../../core/time.ts';
+import { gainAt, isReversed, isTimed, sourceAt } from '../../core/source.ts';
+import type { TimedClip } from '../../core/source.ts';
+import { ticksPerFrame, toSeconds, TICKS_PER_SECOND } from '../../core/time.ts';
 import { library } from '../../store/library.ts';
-import type { AudioClip, Clip, Project, VideoClip } from '../../types/project.ts';
+import type { Clip, Project } from '../../types/project.ts';
+import { connectSound, resumeSound } from '../audio/output.ts';
+import type { Output } from '../audio/output.ts';
 
 /**
  * Keeps browser media elements in step with the playhead.
@@ -9,8 +13,6 @@ import type { AudioClip, Clip, Project, VideoClip } from '../../types/project.ts
  * let an element make sound once it has been started by a tap, so an element that
  * has been allowed to play is worth keeping.
  */
-type TimedClip = VideoClip | AudioClip;
-
 interface Slot {
   element: HTMLMediaElement;
   kind: TimedClip['kind'];
@@ -19,6 +21,9 @@ interface Slot {
   /** Position asked for, in seconds, and the last one actually sent. */
   want: number;
   sent: number;
+  output: Output | null;
+  /** The last picture, shown while a seek leaves the element with nothing to draw. */
+  held: HTMLCanvasElement | null;
 }
 
 /** Upcoming clips are opened this early, so cuts do not show a gap. */
@@ -46,20 +51,34 @@ function createSlot(kind: Slot['kind']): Slot {
   const element = document.createElement(kind);
   element.preload = 'auto';
   if (element instanceof HTMLVideoElement) element.playsInline = true;
-  const slot: Slot = { element, kind, clipId: null, url: '', want: 0, sent: -1 };
+  const slot: Slot = { element, kind, clipId: null, url: '', want: 0, sent: -1, output: null, held: null };
   element.addEventListener('loadedmetadata', () => sendSeek(slot));
   element.addEventListener('loadeddata', announce);
   // Scrubbing asks for positions faster than a decoder can answer, so only the latest is sent.
   element.addEventListener('seeked', () => {
-    if (!playing && slot.want !== slot.sent) sendSeek(slot);
+    if (element.paused && slot.want !== slot.sent) sendSeek(slot);
     else announce();
   });
   slots.push(slot);
   return slot;
 }
 
+const HELD_SIDE = 960;
+
+/** Without this, scrubbing would flash black between pictures. */
+function holdPicture(slot: Slot): void {
+  const { element } = slot;
+  if (!(element instanceof HTMLVideoElement) || element.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+  const scale = Math.min(1, HELD_SIDE / Math.max(element.videoWidth, element.videoHeight));
+  slot.held ??= document.createElement('canvas');
+  slot.held.width = Math.round(element.videoWidth * scale);
+  slot.held.height = Math.round(element.videoHeight * scale);
+  slot.held.getContext('2d')?.drawImage(element, 0, 0, slot.held.width, slot.held.height);
+}
+
 function sendSeek(slot: Slot): void {
   if (slot.element.readyState < HTMLMediaElement.HAVE_METADATA) return;
+  holdPicture(slot);
   slot.sent = slot.want;
   slot.element.currentTime = slot.want;
 }
@@ -77,6 +96,7 @@ function freeSlot(slot: Slot): void {
   slot.clipId = null;
   slot.url = '';
   slot.sent = -1;
+  slot.held = null;
 }
 
 function slotFor(clip: TimedClip, url: string): Slot {
@@ -88,6 +108,7 @@ function slotFor(clip: TimedClip, url: string): Slot {
     slot.element.src = url;
     slot.url = url;
     slot.sent = -1;
+    slot.held = null;
   }
   slot.clipId = clip.id;
   return slot;
@@ -97,6 +118,7 @@ const isMuted = (project: Project, clip: Clip): boolean =>
   project.tracks.find((track) => track.id === clip.trackId)?.muted ?? false;
 
 function start(slot: Slot): void {
+  slot.output ??= connectSound(slot.element);
   slot.element.play().catch((error: unknown) => {
     // Pausing during a start is normal. A refusal means no tap allowed sound, so at least show the picture.
     const refused = error instanceof DOMException && error.name === 'NotAllowedError';
@@ -107,7 +129,6 @@ function start(slot: Slot): void {
   });
 }
 
-const isTimed = (clip: Clip): clip is TimedClip => clip.kind === 'video' || clip.kind === 'audio';
 const isActive = (clip: Clip, tick: number): boolean => clip.start <= tick && tick < clip.start + clip.duration;
 
 /** Matches every element to the project at this moment. */
@@ -127,16 +148,20 @@ export function syncMedia(project: Project, tick: number, isPlaying: boolean): v
     const slot = slotFor(clip, files[clip.mediaId]?.url ?? '');
     const { element } = slot;
     // A hair past the frame boundary, so rounding cannot show the frame before.
-    const position = toSeconds(clip.sourceStart + Math.max(0, tick - clip.start)) + 0.001;
+    const position = toSeconds(sourceAt(clip, tick, ticksPerFrame(project.frameRate))) + 0.001;
+    if (element.playbackRate !== clip.speed) element.playbackRate = clip.speed;
+    slot.output?.setGain(gainAt(clip, tick));
 
-    if (isPlaying && isActive(clip, tick)) {
+    // Browsers cannot play backwards, so a reversed clip is shown by seeking from frame to frame.
+    if (isPlaying && isActive(clip, tick) && !isReversed(clip)) {
       // Playing an ended element would start it again from the beginning.
       if (element.ended) continue;
       if (element.paused) {
         element.muted = isMuted(project, clip);
         start(slot);
+        slot.output?.setGain(gainAt(clip, tick));
       }
-      if (!element.seeking && Math.abs(element.currentTime - position) > MAX_DRIFT) seekSlot(slot, position);
+      if (!element.seeking && Math.abs(element.currentTime - position) > MAX_DRIFT * Math.max(1, clip.speed)) seekSlot(slot, position);
     } else {
       if (!element.paused) element.pause();
       // Playback moved the element on, so its last seek no longer says where it is.
@@ -156,11 +181,14 @@ export function applyMute(project: Project): void {
 
 /** Must run directly inside the tap on Play, while the browser still allows sound to start. */
 export function allowSound(project: Project): void {
+  resumeSound();
   for (const kind of ['video', 'audio'] as const) {
     if (!project.clips.some((clip) => clip.kind === kind)) continue;
     while (slots.filter((slot) => slot.kind === kind && slot.clipId === null).length < SPARE_SLOTS) createSlot(kind);
   }
-  for (const { element } of slots) {
+  for (const slot of slots) {
+    const { element } = slot;
+    slot.output ??= connectSound(element);
     element.play().catch(() => undefined);
     element.pause();
   }
@@ -201,7 +229,7 @@ export function pictureFor(clip: Clip): CanvasImageSource | null {
   if (clip.kind === 'image') return imageFor(clip.mediaId);
   const slot = slots.find((s) => s.clipId === clip.id);
   if (!slot || !(slot.element instanceof HTMLVideoElement)) return null;
-  return slot.element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA ? slot.element : null;
+  return slot.element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA ? slot.element : slot.held;
 }
 
 /** Waits until everything on screen shows exactly this moment, or until the time runs out. */

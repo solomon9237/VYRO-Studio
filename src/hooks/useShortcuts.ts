@@ -27,6 +27,15 @@ export const SHORTCUTS: [keys: string, action: string][] = [
   ['?', 'Show shortcuts'],
 ];
 
+const TYPING = 'textarea, input:not([type="range"], [type="checkbox"], [type="color"])';
+
+/** Whether the focused control needs this key itself. Everything else still works as a shortcut. */
+function keepsKey(target: HTMLElement, key: string): boolean {
+  if (target.matches(TYPING) || target.matches('select')) return true;
+  if (target.matches('input[type="range"]')) return key.startsWith('arrow') || key === 'home' || key === 'end';
+  return target.matches('input, summary') && key === ' ';
+}
+
 export function goToEnd(): void {
   const project = getProject();
   seek(Math.max(0, projectDuration(project) - ticksPerFrame(project.frameRate)));
@@ -52,9 +61,8 @@ export function useShortcuts(): void {
         return;
       }
       if (event.altKey || ui.get().dialog || ui.get().tour) return;
-      // Text boxes keep every key. Sliders and menus keep plain keys but still allow Undo.
-      const isControl = target.matches('input[type="range"], input[type="checkbox"], input[type="color"], select');
-      if (isControl ? !mod : target.matches('input, textarea')) return;
+      if (!mod && keepsKey(target, key)) return;
+      if (mod && target.matches(TYPING)) return;
 
       const clip = selectedClipId(editor.get());
       const run = (action: () => void) => { event.preventDefault(); action(); };

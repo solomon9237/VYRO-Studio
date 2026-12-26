@@ -1,8 +1,10 @@
-import { TriangleAlert } from 'lucide-react';
+import { Rewind, TriangleAlert } from 'lucide-react';
+import { isTimed } from '../../core/source.ts';
 import { toSeconds } from '../../core/time.ts';
 import { actions } from '../../store/editor.ts';
 import type { Clip } from '../../types/project.ts';
 import { ticksToPixels } from './geometry.ts';
+import { Waveform } from './Waveform.tsx';
 import type { DragMode, Grab } from './useClipDrag.ts';
 
 const CLIP_LABEL: Record<Clip['kind'], string> = { text: 'Text', video: 'Video', image: 'Image', audio: 'Audio' };
@@ -15,6 +17,7 @@ export interface ClipView {
   /** The file is not on this device. */
   missing: boolean;
   thumbnailUrl: string | null;
+  peaks: Uint8Array | undefined;
 }
 
 interface ClipBlockProps {
@@ -43,7 +46,7 @@ function Handle({ edge, outside, onGrab, clip }: { edge: 'start' | 'end'; outsid
 }
 
 export function ClipBlock({ view, color, zoom, locked, selected, dragOffset, dragMode, onGrab }: ClipBlockProps) {
-  const { clip, name, missing, thumbnailUrl } = view;
+  const { clip, name, missing, thumbnailUrl, peaks } = view;
   const width = Math.max(4, ticksToPixels(clip.duration, zoom) - 1);
   const held = selected && dragMode !== null;
   const editable = selected && !locked;
@@ -56,11 +59,14 @@ export function ClipBlock({ view, color, zoom, locked, selected, dragOffset, dra
         onPointerDown={(event) => onGrab(event, clip, 'move')}
         onClick={() => actions.select({ type: 'clip', id: clip.id })}
         style={{ backgroundImage: thumbnailUrl ? `linear-gradient(rgb(0 0 0 / 0.45), rgb(0 0 0 / 0.45)), url(${thumbnailUrl})` : undefined, backgroundSize: 'auto 100%' }}
-        className={`block size-full overflow-hidden rounded-[5px] text-left text-sm whitespace-nowrap text-ink select-none ${color} ${editable ? 'touch-none ring-2 ring-gold' : selected ? 'ring-2 ring-gold' : ''} ${held && dragMode === 'move' ? 'cursor-grabbing opacity-85' : ''}`}
+        className={`relative block size-full overflow-hidden rounded-[5px] text-left text-sm whitespace-nowrap text-ink select-none ${color} ${editable ? 'touch-none ring-2 ring-gold' : selected ? 'ring-2 ring-gold' : ''} ${held && dragMode === 'move' ? 'cursor-grabbing opacity-85' : ''}`}
       >
-        <span className={`flex items-center gap-1.5 ${editable && width >= ROOMY ? 'px-4 pointer-coarse:px-8' : 'px-2'}`}>
+        {peaks && isTimed(clip) && <Waveform clip={clip} peaks={peaks} />}
+        <span className={`relative flex items-center gap-1.5 ${editable && width >= ROOMY ? 'px-4 pointer-coarse:px-8' : 'px-2'}`}>
           {missing && <TriangleAlert size={14} aria-hidden className="shrink-0 text-danger" />}
           {held && dragMode !== 'move' ? `${toSeconds(clip.duration).toFixed(2)} s` : name}
+          {isTimed(clip) && clip.speed !== 1 && <span className="rounded-sm bg-black/50 px-1 text-xs">{clip.speed}×</span>}
+          {clip.kind === 'video' && clip.reversed && <Rewind size={13} aria-label="Reversed" className="shrink-0" />}
         </span>
       </button>
       {editable && <Handle edge="start" clip={clip} outside={width < ROOMY} onGrab={onGrab} />}

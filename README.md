@@ -2,7 +2,7 @@
 
 A free video editor that runs in the browser. Files stay on your device.
 
-**Status: Phase 3 of 8.** You can import videos, images and music, arrange them with text on a multi-track timeline (drag, trim, split, snap), and play the result with sound. Volume, speed and colour tools are Phase 4, and MP4 export is Phase 6. See [the architecture and plan](docs/ARCHITECTURE.md).
+**Status: Phase 4 of 8.** You can import videos, images and music, arrange them with text on a multi-track timeline, and adjust volume, fades, speed, colour and crop. Transitions, effects and captions are Phase 5, and MP4 export is Phase 6. See [the architecture and plan](docs/ARCHITECTURE.md).
 
 ## Run it
 

@@ -21,13 +21,24 @@ export async function loadMedia(ids: string[]): Promise<MediaRecord[]> {
   return records.filter((record) => record !== undefined);
 }
 
+export async function saveWaveform(id: string, peaks: Uint8Array): Promise<void> {
+  const transaction = (await openDb()).transaction('waveforms', 'readwrite');
+  transaction.objectStore('waveforms').put(peaks, id);
+  await finished(transaction);
+}
+
+export async function loadWaveform(id: string): Promise<Uint8Array | null> {
+  const store = (await openDb()).transaction('waveforms').objectStore('waveforms');
+  return (await settle<Uint8Array | undefined>(store.get(id))) ?? null;
+}
+
 /**
  * Frees files that no saved project uses. Deleting from the library only edits the
  * project, so undo can bring a file back. Files under a day old are kept in case
  * another tab has just imported them and not saved its project yet.
  */
 export async function clearUnusedMedia(): Promise<void> {
-  const transaction = (await openDb()).transaction(['projects', 'media'], 'readwrite');
+  const transaction = (await openDb()).transaction(['projects', 'media', 'waveforms'], 'readwrite');
   const media = transaction.objectStore('media');
   // Read without validation: a project this version cannot open still owns its files.
   const projects = await settle<{ media?: { id: string }[] }[]>(transaction.objectStore('projects').getAll());
@@ -37,7 +48,10 @@ export async function clearUnusedMedia(): Promise<void> {
     const cursor = cursorRequest.result;
     if (!cursor) return;
     const record = cursor.value as MediaRecord;
-    if (!used.has(record.id) && Date.now() - record.addedAt > DAY_MS) cursor.delete();
+    if (!used.has(record.id) && Date.now() - record.addedAt > DAY_MS) {
+      cursor.delete();
+      transaction.objectStore('waveforms').delete(record.id);
+    }
     cursor.continue();
   };
   await finished(transaction);
