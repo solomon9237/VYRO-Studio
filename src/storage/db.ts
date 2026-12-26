@@ -1,5 +1,5 @@
 const DB_NAME = 'vyro-studio';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 let connection: Promise<IDBDatabase> | null = null;
 
@@ -23,6 +23,7 @@ export function openDb(): Promise<IDBDatabase> {
       if (event.oldVersion < 1) db.createObjectStore('projects', { keyPath: 'id' }).createIndex('updatedAt', 'updatedAt');
       if (event.oldVersion < 2) db.createObjectStore('media', { keyPath: 'id' });
       if (event.oldVersion < 3) db.createObjectStore('waveforms');
+      if (event.oldVersion < 4) db.createObjectStore('covers');
     };
     request.onsuccess = () => {
       // Let another tab upgrade the database instead of blocking it.

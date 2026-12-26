@@ -8,9 +8,11 @@ import { Tour } from './components/onboarding/Tour.tsx';
 import { DropZone } from './components/panels/DropZone.tsx';
 import { Preview } from './components/preview/Preview.tsx';
 import { Timeline } from './components/timeline/Timeline.tsx';
+import { ProjectsScreen } from './components/projects/ProjectsScreen.tsx';
 import { Tooltip } from './components/ui/Tooltip.tsx';
 import { useCompact } from './hooks/useMediaQuery.ts';
 import { useShortcuts } from './hooks/useShortcuts.ts';
+import { useStore } from './store/createStore.ts';
 import { preferences } from './store/preferences.ts';
 import { ui } from './store/ui.ts';
 
@@ -42,10 +44,19 @@ function CompactWorkspace() {
 
 export function App() {
   const compact = useCompact();
+  const view = useStore(ui, (state) => state.view);
   useShortcuts();
   useEffect(() => {
     if (!preferences.get().tourSeen) ui.set({ tour: true });
   }, []);
+  if (view === 'projects') {
+    return (
+      <div className="flex h-dvh flex-col bg-panel">
+        <ProjectsScreen />
+        <Tooltip />
+      </div>
+    );
+  }
   return (
     <div className="flex h-dvh flex-col bg-panel">
       <TopBar compact={compact} />

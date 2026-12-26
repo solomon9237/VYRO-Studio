@@ -6,6 +6,7 @@ import { formatTimecode, snapToFrame, TICKS_PER_SECOND, ticksPerFrame } from '..
 import { visibleClips } from '../src/engine/compositor.ts';
 import { wrapText } from '../src/engine/textLayout.ts';
 import { cropToAspect, croppedSize, gainAt, isTimed, sourceAt, sourceMoment } from '../src/core/source.ts';
+import { readBackup, writeBackup } from '../src/core/backup.ts';
 import { parseSubtitles, splitScript } from '../src/core/captions.ts';
 import { joinsOf, spanOf, transitionTarget } from '../src/core/transitions.ts';
 import { motionAt, transformAt } from '../src/core/visual.ts';
@@ -492,4 +493,22 @@ test('stickers go on overlay tracks and can be saved', () => {
 test('words follow the time, and typing finishes early', () => {
   assert.deepEqual([wordAt(['a', 'longer', 'b'], 0), wordAt(['a', 'longer', 'b'], 0.5), wordAt(['a', 'longer', 'b'], 1)], [0, 1, 2]);
   assert.deepEqual([typedAt(100, 0, S), typedAt(100, 0.7 * S, S)], [0, 100]);
+});
+
+test('a backup restores the project and every file exactly', async () => {
+  const project = ops.addMediaClip(withMedia(), 0, 'v')!.project;
+  const files = [
+    { id: 'v', file: new Blob([new Uint8Array(5000).fill(7)], { type: 'video/mp4' }), thumbnail: new Blob(['small']) },
+    { id: 'a', file: new Blob(['sound'], { type: 'audio/mpeg' }), thumbnail: null },
+  ];
+  const backup = writeBackup(project, files);
+  const restored = await readBackup(backup);
+  assert.deepEqual(restored.project, project);
+  assert.deepEqual(restored.files.map(({ id, file, thumbnail }) => [id, file.type, file.size, thumbnail?.size]), [['v', 'video/mp4', 5000, 5], ['a', 'audio/mpeg', 5, undefined]]);
+  assert.equal(await restored.files[1]!.file.text(), 'sound');
+  assert.equal(await restored.files[0]!.thumbnail!.text(), 'small');
+  await assert.rejects(readBackup(backup.slice(0, backup.size - 1)), /incomplete/);
+  await assert.rejects(readBackup(backup.slice(0, 60)), /incomplete/);
+  await assert.rejects(readBackup(new Blob(['a video, not a backup'])), /not a VYRO Studio backup/);
+  await assert.rejects(readBackup(new Blob([])), /not a VYRO Studio backup/);
 });

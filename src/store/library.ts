@@ -48,6 +48,7 @@ const facts = (file: File, probe: Probe) => ({
 
 /** The file is usable straight away. Keeping a copy for next time continues in the background. */
 async function open(id: string, file: File, url: string, thumbnail: Blob | null): Promise<void> {
+  const home = getProject().id;
   const previous = library.get().files[id];
   const opened = { url, thumbnailUrl: thumbnail && URL.createObjectURL(thumbnail) };
   setFile(id, { ...opened, copy: 'saving' });
@@ -55,9 +56,11 @@ async function open(id: string, file: File, url: string, thumbnail: Blob | null)
   if (kindOf(file) !== 'image') queueWaveform(id, file, true);
   try {
     await saveMedia({ id, file, thumbnail, addedAt: Date.now() });
-    setFile(id, { ...opened, copy: 'saved' });
+    // The copy is kept even if the user has moved to another project meanwhile.
+    if (getProject().id === home) setFile(id, { ...opened, copy: 'saved' });
   } catch (error) {
     console.error('File could not be stored', error);
+    if (getProject().id !== home) return;
     setFile(id, { ...opened, copy: 'session' });
     report(file.name, 'There was not enough browser storage to keep a copy. You can edit with it now, but you will need to choose it again after a refresh.');
   }
@@ -68,6 +71,7 @@ let measuring: Promise<void> = Promise.resolve();
 /** One at a time in the background, because decoding sound needs a lot of memory. */
 function queueWaveform(id: string, file: Blob, isNew: boolean): void {
   measuring = measuring.then(async () => {
+    if (!library.get().files[id]) return;
     try {
       let peaks = isNew ? null : await loadWaveform(id);
       if (!peaks) {
@@ -75,7 +79,7 @@ function queueWaveform(id: string, file: Blob, isNew: boolean): void {
         if (!peaks) return;
         await saveWaveform(id, peaks).catch(() => undefined);
       }
-      library.set({ peaks: { ...library.get().peaks, [id]: peaks } });
+      if (library.get().files[id]) library.set({ peaks: { ...library.get().peaks, [id]: peaks } });
     } catch {
       // Some files play but cannot be measured. They simply have no waveform.
     }
@@ -88,10 +92,14 @@ function release(file: OpenFile): void {
 }
 
 async function withProbe(file: File, use: (probe: Probe, url: string) => void): Promise<void> {
+  const home = getProject().id;
   const url = URL.createObjectURL(file);
   library.set({ importing: [...library.get().importing, file.name] });
   try {
-    use(await probeFile(file, url), url);
+    const probe = await probeFile(file, url);
+    // Opening another project while a file is being read cancels the import.
+    if (getProject().id !== home) return URL.revokeObjectURL(url);
+    use(probe, url);
   } catch (error) {
     URL.revokeObjectURL(url);
     report(file.name, error instanceof Error ? error.message : 'This file could not be opened.');
@@ -109,7 +117,9 @@ export async function importFiles(list: Iterable<File>): Promise<void> {
   dismissProblems();
   // Asks the browser not to clear projects when space runs low. It may say no.
   void navigator.storage?.persist?.().catch(() => false);
+  const home = getProject().id;
   for (const file of files) {
+    if (getProject().id !== home) return;
     if (getProject().media.some((asset) => asset.name === file.name && asset.size === file.size)) {
       report(file.name, 'This file is already in your library.');
       continue;
@@ -134,6 +144,12 @@ export async function relinkFile(id: string, file: File): Promise<void> {
     void open(id, file, url, probe.thumbnail);
     actions.correctAsset(id, next);
   });
+}
+
+/** Lets go of the current project's files before another project opens. */
+export function closeFiles(): void {
+  for (const file of Object.values(library.get().files)) release(file);
+  library.set({ files: {}, peaks: {}, problems: [] });
 }
 
 /** Reopens the current project's files from this device. */

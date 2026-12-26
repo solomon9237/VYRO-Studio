@@ -1,6 +1,17 @@
+import type { BackupFile } from '../core/backup.ts';
 import { parseProject } from '../core/project.ts';
 import type { Project } from '../types/project.ts';
 import { finished, openDb, settle } from './db.ts';
+
+/** One entry on the projects screen. */
+export interface SavedProject {
+  id: string;
+  name: string;
+  updatedAt: number;
+  /** Null when it is damaged or comes from a newer version of the app. */
+  project: Project | null;
+  cover: Blob | null;
+}
 
 export async function saveProject(project: Project): Promise<void> {
   const transaction = (await openDb()).transaction('projects', 'readwrite');
@@ -8,13 +19,67 @@ export async function saveProject(project: Project): Promise<void> {
   await finished(transaction);
 }
 
-/** Newest first; damaged entries are skipped, not deleted. */
-export async function loadLatestProject(): Promise<Project | null> {
-  const db = await openDb();
-  const all: unknown[] = await settle(db.transaction('projects').objectStore('projects').index('updatedAt').getAll());
-  for (const entry of all.toReversed()) {
-    const project = parseProject(entry);
-    if (project) return project;
+export async function saveCover(id: string, cover: Blob): Promise<void> {
+  const transaction = (await openDb()).transaction('covers', 'readwrite');
+  transaction.objectStore('covers').put(cover, id);
+  await finished(transaction);
+}
+
+/** Newest first. */
+export async function listProjects(): Promise<SavedProject[]> {
+  const transaction = (await openDb()).transaction(['projects', 'covers']);
+  const covers = transaction.objectStore('covers');
+  const saved = await settle<Record<string, unknown>[]>(transaction.objectStore('projects').getAll());
+  const pictures = await Promise.all(saved.map((entry) => settle<Blob | undefined>(covers.get(String(entry.id)))));
+  return saved
+    .map((entry, i) => ({
+      id: String(entry.id),
+      name: typeof entry.name === 'string' ? entry.name : 'Unknown project',
+      updatedAt: typeof entry.updatedAt === 'number' ? entry.updatedAt : 0,
+      project: parseProject(entry),
+      cover: pictures[i] ?? null,
+    }))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export async function loadProject(id: string): Promise<Project | null> {
+  const store = (await openDb()).transaction('projects').objectStore('projects');
+  return parseProject(await settle<unknown>(store.get(id)));
+}
+
+/** Copies a project. Both use the same stored files, so a copy takes almost no space. */
+export async function copyProject(id: string, copy: Project): Promise<void> {
+  const transaction = (await openDb()).transaction(['projects', 'covers'], 'readwrite');
+  const cover = await settle<Blob | undefined>(transaction.objectStore('covers').get(id));
+  transaction.objectStore('projects').put(copy);
+  if (cover) transaction.objectStore('covers').put(cover, copy.id);
+  await finished(transaction);
+}
+
+const mediaIds = (project: { media?: unknown } | undefined): string[] =>
+  Array.isArray(project?.media) ? project.media.map((asset: { id: string }) => asset.id) : [];
+
+/** Deletes a project, and those of its files that no other project uses. */
+export async function deleteProject(id: string): Promise<void> {
+  const transaction = (await openDb()).transaction(['projects', 'covers', 'media', 'waveforms'], 'readwrite');
+  const projects = transaction.objectStore('projects');
+  // Read without validation: a project this version cannot open still owns its files.
+  const all = await settle<{ id: string; media?: unknown }[]>(projects.getAll());
+  const used = new Set(all.filter((project) => project.id !== id).flatMap(mediaIds));
+  for (const mediaId of mediaIds(all.find((project) => project.id === id))) {
+    if (used.has(mediaId)) continue;
+    transaction.objectStore('media').delete(mediaId);
+    transaction.objectStore('waveforms').delete(mediaId);
   }
-  return null;
+  projects.delete(id);
+  transaction.objectStore('covers').delete(id);
+  await finished(transaction);
+}
+
+/** Stores a restored project with all its files, or nothing at all if they do not fit. */
+export async function addRestored(project: Project, files: BackupFile[]): Promise<void> {
+  const transaction = (await openDb()).transaction(['projects', 'media'], 'readwrite');
+  for (const file of files) transaction.objectStore('media').put({ ...file, addedAt: Date.now() });
+  transaction.objectStore('projects').put(project);
+  await finished(transaction);
 }

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { projectDuration, splitTarget } from '../core/operations.ts';
 import { ticksPerFrame, TICKS_PER_SECOND } from '../core/time.ts';
 import { pause, playback, seek, stepFrames, togglePlay } from '../engine/playback.ts';
-import { saveNow } from '../storage/autosave.ts';
+import { saveNow } from '../storage/session.ts';
 import { actions, editor, getProject, selectedClipId } from '../store/editor.ts';
 import { preferences } from '../store/preferences.ts';
 import { ui } from '../store/ui.ts';
@@ -52,6 +52,7 @@ export function splitAtPlayhead(): void {
 export function useShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (ui.get().view !== 'editor') return;
       const target = event.target as HTMLElement;
       const mod = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();

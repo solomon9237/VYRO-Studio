@@ -63,6 +63,13 @@ Three requirements shape everything else:
 - **Fonts** are served with the app, so text looks the same on every device. Fira Sans, Montserrat, Anton and Gelasio include Yoruba letters and ₦. In the other fonts, those characters come from Fira Sans.
 - **Emoji** stickers are drawn by the device, so they look a little different on each.
 
+### How projects are kept
+
+- **Saving** happens 0.8 seconds after each edit, and again when the page is hidden or closed.
+- **One tab at a time.** Two tabs editing one project would save over each other, so an open project is locked with the browser's Web Locks. The lock ends when the tab closes or crashes.
+- **Copies share files.** Duplicating a project takes almost no space. A file is deleted only when no project uses it.
+- **A backup** is one `.vyro` file: a label, the project as JSON, then its media, uncompressed. Restoring stores everything or nothing, and never replaces an existing project.
+
 ### How export works, and why it does not use FFmpeg.wasm
 
 The brief names FFmpeg.wasm as the export engine. VYRO Studio uses **WebCodecs**, the video encoder built into the browser, and a small amount of its own code instead:
@@ -126,7 +133,7 @@ src/
     editor.ts                 Project, selection, actions
     library.ts                Import, relink and restore files
     preferences.ts, ui.ts     Saved preferences, open panels
-  storage/                    IndexedDB and autosave
+  storage/                    IndexedDB, which project is open, autosave, backups
   hooks/                      Shortcuts, screen size
   components/                 ui, layout, panels, preview, inspector, timeline, dialogs, onboarding
 ```
@@ -156,7 +163,7 @@ H.264 and AAC are covered by patents in some countries. The browser supplies the
 | Some MOV files (HEVC, ProRes) do not decode in every browser | Import can fail | Test each file on import and explain the problem |
 | Browsers cannot play video backwards | A reversed clip is previewed by seeking frame by frame. 1080p gave about 6 pictures a second on a slow two-core test machine | Export will draw every frame in order, so it is unaffected. Reversed clips have no sound |
 | 60 fps and many layers depend on the device | Preview can drop frames | Preview quality setting, already in place. Export is unaffected |
-| Browsers may delete site data when storage is low | Projects could be lost | Request persistent storage and add project file backup in Phase 7 |
+| Browsers may delete site data when storage is low | Projects could be lost | The app asks for storage that is kept, and any project can be backed up to a file |
 | Background tabs are slowed down | Long exports can stall | The export screen asks the user to keep the page open, and stops the screen turning off |
 | Automatic captions need a speech model | Large download, slow on phones | Manual captions first. On-device recognition later, as an option |
 
@@ -170,7 +177,7 @@ H.264 and AAC are covered by patents in some countries. The browser supplies the
 | **4. Video and audio tools** | Crop, speed, reverse, colour, volume, fades, waveforms, separating sound, joining split parts | **Built.** Pixels and sound levels measured in desktop Chrome; still to confirm on real phones |
 | **5. Text, transitions, effects** | Seven fonts, text styling, captions, stickers, six transitions, eight filters, effects, animations, keyframes | **Built.** Drawing checked in desktop Chrome; still to confirm on real phones |
 | **6. Export** | MP4 at 720p and 1080p, 30 and 60 fps, real progress, time left, cancel, share | **Built.** Files checked frame by frame with ffmpeg; still to confirm on real phones |
-| 7. Projects | Project list, create, reopen, duplicate, delete, backup file | A project survives a refresh, a crash and a move to another device |
+| **7. Projects** | Project list, create, rename, reopen, duplicate, delete, backup file | **Built.** Refresh, browser crash and restore on a clean browser tested in desktop Chrome |
 | 8. Testing and speed | Browser tests, memory checks, slow-device tuning | No known data-loss bugs |
 
 Text clips were brought forward from Phase 5 in a basic form. They exercise the timeline, properties, undo, saving and preview together before video adds decoding to the mix. Autosave was brought forward from Phase 7 for the same reason.

@@ -212,6 +212,21 @@ export async function loadFonts(project: Project): Promise<boolean> {
   return true;
 }
 
+const COVER_SIDE = 480;
+
+/** A small picture for the projects screen. */
+export async function renderCover(project: Project, tick: number, picture: PictureSource): Promise<Blob | null> {
+  const { width, height } = project.canvas;
+  const scale = COVER_SIDE / Math.max(width, height);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) return null;
+  drawFrame(ctx, project, tick, picture, scale);
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+}
+
 /** Full-resolution PNG of one frame. */
 export async function renderStill(project: Project, tick: number, picture: PictureSource): Promise<Blob> {
   await loadFonts(project);

@@ -1,8 +1,8 @@
-import { Download, Redo2, Save, Settings, Undo2, UserRound } from 'lucide-react';
+import { ChevronDown, Download, Redo2, Save, Settings, Undo2, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { MOD, isMac } from '../../hooks/useShortcuts.ts';
 import { pause } from '../../engine/playback.ts';
-import { saveNow } from '../../storage/autosave.ts';
+import { saveNow, showProjects } from '../../storage/session.ts';
 import { useStore } from '../../store/createStore.ts';
 import { actions, editor, selectProject } from '../../store/editor.ts';
 import { preferences } from '../../store/preferences.ts';
@@ -48,8 +48,10 @@ export function TopBar({ compact }: { compact: boolean }) {
 
   return (
     <header className="flex h-13 shrink-0 items-center gap-1 border-b border-line px-2 sm:px-3">
-      <Logo size={26} />
-      {!compact && <span className="mr-3 ml-1.5 font-medium whitespace-nowrap">VYRO Studio</span>}
+      <button type="button" aria-label="All projects" data-tip="All projects" onClick={() => void showProjects()} className="flex h-10 shrink-0 items-center gap-1.5 rounded-md px-1.5 hover:bg-raised">
+        <Logo size={26} />
+        {compact ? <ChevronDown size={14} aria-hidden className="text-dim" /> : <span className="mr-1 font-medium whitespace-nowrap">VYRO Studio</span>}
+      </button>
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <ProjectName />
         {!compact && (

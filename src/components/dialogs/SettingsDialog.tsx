@@ -13,7 +13,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <Row label="Your name">
           <input aria-label="Your name" value={displayName} maxLength={40} autoComplete="name" onChange={(event) => preferences.set({ displayName: event.target.value })} className="h-9 w-48 rounded-md bg-raised px-2.5 pointer-coarse:h-10" />
         </Row>
-        <p className="text-sm text-dim">There is no account. Your name and projects are stored only in this browser, and clearing its site data deletes them.</p>
+        <p className="text-sm text-dim">There is no account. Your name and projects are stored only in this browser, and clearing its site data deletes them. Back up projects from the All projects screen.</p>
       </Section>
       <Section title="Preview">
         <Row label="Quality">

@@ -9,10 +9,12 @@ export interface Preferences {
   snapping: boolean;
   tourSeen: boolean;
   pixelsPerSecond: number;
+  /** Opened again on the next visit. */
+  lastProject: string;
 }
 
 const KEY = 'vyro.preferences';
-const defaults: Preferences = { displayName: '', previewQuality: 1, safeGuides: false, snapping: true, tourSeen: false, pixelsPerSecond: 60 };
+const defaults: Preferences = { displayName: '', previewQuality: 1, safeGuides: false, snapping: true, tourSeen: false, pixelsPerSecond: 60, lastProject: '' };
 
 function read(): Preferences {
   try {
