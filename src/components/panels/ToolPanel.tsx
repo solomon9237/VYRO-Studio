@@ -1,6 +1,7 @@
 import { useStore } from '../../store/createStore.ts';
 import { ui } from '../../store/ui.ts';
 import { CATEGORIES } from './categories.ts';
+import { MediaPanel } from './MediaPanel.tsx';
 import { TextPanel } from './TextPanel.tsx';
 
 export function ToolPanel({ showTitle = false }: { showTitle?: boolean }) {
@@ -17,7 +18,7 @@ export function ToolPanel({ showTitle = false }: { showTitle?: boolean }) {
           <p>{upcoming.summary}</p>
         </div>
       ) : (
-        <TextPanel />
+        panel === 'text' ? <TextPanel /> : <MediaPanel key={panel} audioOnly={panel === 'audio'} />
       )}
     </div>
   );

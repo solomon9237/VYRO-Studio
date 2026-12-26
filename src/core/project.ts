@@ -1,5 +1,5 @@
 import { SCHEMA_VERSION } from '../types/project.ts';
-import type { AspectId, CanvasSettings, Project, Track, TrackKind } from '../types/project.ts';
+import type { AspectId, CanvasSettings, MediaAsset, Project, Track, TrackKind } from '../types/project.ts';
 
 export const createId = (): string => crypto.randomUUID();
 
@@ -30,7 +30,7 @@ export function createTrack(kind: TrackKind, existing: Track[]): Track {
   const names = new Set(existing.map((track) => track.name));
   let number = 1;
   while (names.has(`${TRACK_LABEL[kind]} ${number}`)) number += 1;
-  return { id: createId(), kind, name: `${TRACK_LABEL[kind]} ${number}`, hidden: false, locked: false };
+  return { id: createId(), kind, name: `${TRACK_LABEL[kind]} ${number}`, hidden: false, muted: false, locked: false };
 }
 
 export function createProject(name = 'Untitled project'): Project {
@@ -47,6 +47,7 @@ export function createProject(name = 'Untitled project'): Project {
     canvas,
     tracks: kinds.map((kind) => createTrack(kind, [])),
     clips: [],
+    media: [],
   };
 }
 
@@ -60,33 +61,59 @@ function isTrack(value: unknown): boolean {
   return (
     isObject(value) && isString(value.id) && isString(value.name) &&
     ['text', 'overlay', 'video', 'audio'].includes(value.kind as string) &&
-    typeof value.hidden === 'boolean' && typeof value.locked === 'boolean'
+    typeof value.hidden === 'boolean' && typeof value.muted === 'boolean' && typeof value.locked === 'boolean'
   );
 }
 
-function isClip(value: unknown, trackIds: Set<unknown>): boolean {
-  if (!isObject(value) || !isObject(value.transform)) return false;
-  const t = value.transform;
+function isAsset(value: unknown): boolean {
   return (
-    value.kind === 'text' && isString(value.id) && trackIds.has(value.trackId) &&
-    isTick(value.start) && isTick(value.duration) && value.duration > 0 &&
-    [t.x, t.y, t.scale, t.rotation, t.opacity].every(isNumber) &&
-    isString(value.text) && isNumber(value.fontSize) && isColor(value.color) &&
-    typeof value.bold === 'boolean' && typeof value.italic === 'boolean' &&
-    ['left', 'center', 'right'].includes(value.align as string)
+    isObject(value) && isString(value.id) && isString(value.name) &&
+    ['video', 'image', 'audio'].includes(value.kind as string) &&
+    isNumber(value.size) && isTick(value.duration) && isNumber(value.width) && isNumber(value.height)
   );
+}
+
+function isTransform(value: unknown): boolean {
+  return isObject(value) && [value.x, value.y, value.scale, value.rotation, value.opacity].every(isNumber);
+}
+
+function isClip(value: unknown, trackIds: Set<unknown>, mediaKinds: Map<unknown, string>): boolean {
+  if (!isObject(value) || !isString(value.id) || !trackIds.has(value.trackId)) return false;
+  if (!isTick(value.start) || !isTick(value.duration) || value.duration === 0) return false;
+  if (value.kind !== 'audio' && !isTransform(value.transform)) return false;
+  if (value.kind === 'text') {
+    return (
+      isString(value.text) && isNumber(value.fontSize) && isColor(value.color) &&
+      typeof value.bold === 'boolean' && typeof value.italic === 'boolean' &&
+      ['left', 'center', 'right'].includes(value.align as string)
+    );
+  }
+  return mediaKinds.get(value.mediaId) === value.kind && (value.kind === 'image' || isTick(value.sourceStart));
+}
+
+/** Brings a project saved by an older version up to date. */
+function upgrade(value: Record<string, unknown>): Record<string, unknown> {
+  if (value.schemaVersion === 1 && Array.isArray(value.tracks)) {
+    const tracks = value.tracks.map((track: unknown) => (isObject(track) ? { ...track, muted: false } : track));
+    return { ...value, schemaVersion: 2, tracks, media: [] };
+  }
+  return value;
 }
 
 /** Checks a project read from storage. Returns null rather than loading a damaged one. */
-export function parseProject(value: unknown): Project | null {
-  if (!isObject(value) || value.schemaVersion !== SCHEMA_VERSION) return null;
-  const { canvas, tracks, clips } = value;
+export function parseProject(input: unknown): Project | null {
+  if (!isObject(input)) return null;
+  const value = upgrade(input);
+  if (value.schemaVersion !== SCHEMA_VERSION) return null;
+  const { canvas, tracks, clips, media } = value;
   if (!isString(value.id) || !isString(value.name) || !isNumber(value.createdAt) || !isNumber(value.updatedAt)) return null;
   if (![24, 25, 30, 60].includes(value.frameRate as number)) return null;
   if (!isObject(canvas) || !isNumber(canvas.width) || !isNumber(canvas.height) || !isColor(canvas.background)) return null;
   if (!['9:16', '16:9', '1:1', '4:5', 'custom'].includes(canvas.aspect as string)) return null;
   if (!Array.isArray(tracks) || !tracks.every(isTrack)) return null;
+  if (!Array.isArray(media) || !media.every(isAsset)) return null;
   const trackIds = new Set<unknown>(tracks.map((track: Track) => track.id));
-  if (!Array.isArray(clips) || !clips.every((clip) => isClip(clip, trackIds))) return null;
+  const mediaKinds = new Map<unknown, string>(media.map((asset: MediaAsset) => [asset.id, asset.kind]));
+  if (!Array.isArray(clips) || !clips.every((clip) => isClip(clip, trackIds, mediaKinds))) return null;
   return value as unknown as Project;
 }

@@ -14,6 +14,7 @@ export function TrackProperties({ track }: { track: Track }) {
         <input aria-label="Track name" value={name} maxLength={40} onChange={(event) => setName(event.target.value)} onBlur={() => (name.trim() ? actions.updateTrack(track.id, { name: name.trim() }) : setName(track.name))} onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()} className="h-8 w-36 rounded-md bg-raised px-2 pointer-coarse:h-10" />
       </Row>
       {track.kind !== 'audio' && <Toggle label="Hidden" checked={track.hidden} onChange={(hidden) => actions.updateTrack(track.id, { hidden })} />}
+      {track.kind !== 'text' && <Toggle label="Muted" checked={track.muted} onChange={(muted) => actions.updateTrack(track.id, { muted })} />}
       <Toggle label="Locked" checked={track.locked} onChange={(locked) => actions.updateTrack(track.id, { locked })} />
       <Button danger disabled={track.locked} onClick={() => actions.removeTrack(track.id)}>
         <Trash2 size={16} aria-hidden />

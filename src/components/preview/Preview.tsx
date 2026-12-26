@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { drawFrame, loadCanvasFonts } from '../../engine/compositor.ts';
+import { onPictureReady, pictureFor } from '../../engine/media/mediaEngine.ts';
 import { playback } from '../../engine/playback.ts';
 import { useStore } from '../../store/createStore.ts';
 import { editor, getProject, selectProject } from '../../store/editor.ts';
@@ -31,15 +32,17 @@ function Stage() {
     let request = 0;
     const draw = () => {
       request = 0;
-      drawFrame(ctx, getProject(), playback.get().tick, quality);
+      drawFrame(ctx, getProject(), playback.get().tick, pictureFor, quality);
     };
     const schedule = () => { request ||= requestAnimationFrame(draw); };
     draw();
     void loadCanvasFonts().then(schedule);
     const stopEditor = editor.subscribe(schedule);
     const stopPlayback = playback.subscribe(schedule);
+    const stopPictures = onPictureReady(schedule);
     return () => {
       cancelAnimationFrame(request);
+      stopPictures();
       stopEditor();
       stopPlayback();
     };

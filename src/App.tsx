@@ -5,6 +5,7 @@ import { CompactBar, CompactSheet } from './components/layout/CompactBar.tsx';
 import { Sidebar } from './components/layout/Sidebar.tsx';
 import { TopBar } from './components/layout/TopBar.tsx';
 import { Tour } from './components/onboarding/Tour.tsx';
+import { DropZone } from './components/panels/DropZone.tsx';
 import { Preview } from './components/preview/Preview.tsx';
 import { Timeline } from './components/timeline/Timeline.tsx';
 import { Tooltip } from './components/ui/Tooltip.tsx';
@@ -50,6 +51,7 @@ export function App() {
       <TopBar compact={compact} />
       {compact ? <CompactWorkspace /> : <DesktopWorkspace />}
       <Dialogs />
+      <DropZone />
       <Tour />
       <Tooltip />
     </div>

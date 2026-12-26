@@ -11,8 +11,8 @@ export interface Category {
 }
 
 export const CATEGORIES: Category[] = [
-  { id: 'media', label: 'Media', icon: Film, upcoming: { phase: 'Phase 2', summary: 'Import videos, images and music from your device, preview them and add them to the timeline. Files will not be uploaded anywhere.' } },
-  { id: 'audio', label: 'Audio', icon: AudioLines, upcoming: { phase: 'Phase 4', summary: 'Add background music, adjust volume, fade in and out, and separate the sound from a video.' } },
+  { id: 'media', label: 'Media', icon: Film },
+  { id: 'audio', label: 'Audio', icon: AudioLines },
   { id: 'text', label: 'Text', icon: Type },
   { id: 'stickers', label: 'Stickers', icon: Sticker, upcoming: { phase: 'Phase 5', summary: 'Place shapes and stickers on top of your video.' } },
   { id: 'effects', label: 'Effects', icon: Sparkles, upcoming: { phase: 'Phase 5', summary: 'Blur, sharpen and vignette any clip.' } },

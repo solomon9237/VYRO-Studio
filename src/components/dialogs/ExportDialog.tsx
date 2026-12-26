@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatTimecode } from '../../core/time.ts';
 import { renderStill } from '../../engine/compositor.ts';
+import { mediaReady, pictureFor } from '../../engine/media/mediaEngine.ts';
 import { playback } from '../../engine/playback.ts';
 import { getProject } from '../../store/editor.ts';
 import { Dialog } from '../ui/Dialog.tsx';
@@ -16,7 +17,8 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     let objectUrl = '';
     let closed = false;
-    renderStill(getProject(), playback.get().tick)
+    mediaReady(getProject(), playback.get().tick, 4000)
+      .then(() => renderStill(getProject(), playback.get().tick, pictureFor))
       .then((blob) => {
         if (closed) return;
         objectUrl = URL.createObjectURL(blob);

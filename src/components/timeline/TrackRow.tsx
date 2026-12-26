@@ -1,4 +1,4 @@
-import { AudioLines, Eye, EyeOff, Film, Layers, Lock, LockOpen, Type } from 'lucide-react';
+import { AudioLines, Eye, EyeOff, Film, Layers, Lock, LockOpen, TriangleAlert, Type, Volume2, VolumeX } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { memo } from 'react';
 import { seek } from '../../engine/playback.ts';
@@ -11,9 +11,19 @@ import { pixelsToTicks, ticksToPixels, TRACK_HEIGHT } from './geometry.ts';
 const ICON: Record<TrackKind, LucideIcon> = { text: Type, overlay: Layers, video: Film, audio: AudioLines };
 const COLOR: Record<TrackKind, string> = { text: 'bg-lane-text', overlay: 'bg-lane-overlay', video: 'bg-lane-video', audio: 'bg-lane-audio' };
 
+const CLIP_LABEL: Record<Clip['kind'], string> = { text: 'Text', video: 'Video', image: 'Image', audio: 'Audio' };
+
+export interface ClipView {
+  clip: Clip;
+  name: string;
+  /** The file is not on this device. */
+  missing: boolean;
+  thumbnailUrl: string | null;
+}
+
 interface TrackRowProps {
   track: Track;
-  clips: Clip[];
+  clips: ClipView[];
   selectedClip: string | null;
   selected: boolean;
   zoom: number;
@@ -38,8 +48,11 @@ export const TrackRow = memo(function TrackRow({ track, clips, selectedClip, sel
         {!compact && track.kind !== 'audio' && (
           <IconButton small icon={track.hidden ? EyeOff : Eye} label={track.hidden ? 'Show track' : 'Hide track'} pressed={track.hidden} onClick={() => actions.updateTrack(track.id, { hidden: !track.hidden })} />
         )}
+        {!compact && track.kind !== 'text' && (
+          <IconButton small icon={track.muted ? VolumeX : Volume2} label={track.muted ? 'Unmute track' : 'Mute track'} pressed={track.muted} onClick={() => actions.updateTrack(track.id, { muted: !track.muted })} />
+        )}
         {!compact && <IconButton small icon={track.locked ? Lock : LockOpen} label={track.locked ? 'Unlock track' : 'Lock track'} pressed={track.locked} onClick={() => actions.updateTrack(track.id, { locked: !track.locked })} />}
-        {compact && (track.locked ? <Lock size={13} aria-label="Locked" className="text-gold" /> : track.hidden && <EyeOff size={13} aria-label="Hidden" className="text-gold" />)}
+        {compact && (track.locked ? <Lock size={13} aria-label="Locked" className="text-gold" /> : track.hidden ? <EyeOff size={13} aria-label="Hidden" className="text-gold" /> : track.muted && <VolumeX size={13} aria-label="Muted" className="text-gold" />)}
       </div>
       <div
         className={`relative ${track.hidden ? 'opacity-40' : ''}`}
@@ -50,17 +63,20 @@ export const TrackRow = memo(function TrackRow({ track, clips, selectedClip, sel
           seek(pixelsToTicks(event.clientX - event.currentTarget.getBoundingClientRect().left, zoom));
         }}
       >
-        {clips.map((clip) => (
+        {clips.map(({ clip, name, missing, thumbnailUrl }) => (
           <button
             key={clip.id}
             type="button"
-            aria-label={`Text clip: ${clip.text}`}
+            aria-label={`${missing ? 'Missing' : CLIP_LABEL[clip.kind]} clip: ${name}`}
             aria-pressed={clip.id === selectedClip}
             onClick={() => actions.select({ type: 'clip', id: clip.id })}
-            style={{ left: ticksToPixels(clip.start, zoom), width: Math.max(4, ticksToPixels(clip.duration, zoom) - 1) }}
+            style={{ left: ticksToPixels(clip.start, zoom), width: Math.max(4, ticksToPixels(clip.duration, zoom) - 1), backgroundImage: thumbnailUrl ? `linear-gradient(rgb(0 0 0 / 0.45), rgb(0 0 0 / 0.45)), url(${thumbnailUrl})` : undefined, backgroundSize: 'auto 100%' }}
             className={`absolute inset-y-1.5 overflow-hidden rounded-[5px] text-left text-sm whitespace-nowrap text-ink ${COLOR[track.kind]} ${clip.id === selectedClip ? 'ring-2 ring-gold' : ''}`}
           >
-            <span className="px-2">{clip.text.replaceAll('\n', ' ') || 'Empty text'}</span>
+            <span className="flex items-center gap-1.5 px-2">
+              {missing && <TriangleAlert size={14} aria-hidden className="shrink-0 text-danger" />}
+              {name}
+            </span>
           </button>
         ))}
       </div>

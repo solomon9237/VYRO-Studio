@@ -2,7 +2,7 @@
 
 A free video editor that runs in the browser. Files stay on your device.
 
-**Status: Phase 1 of 8.** The interface, project format, timeline, text clips, undo, autosave and preview work. Video import is Phase 2 and MP4 export is Phase 6. See [the architecture and plan](docs/ARCHITECTURE.md).
+**Status: Phase 2 of 8.** You can import videos, images and music, place them with text on a multi-track timeline, and play the result with sound. Dragging and trimming clips is Phase 3, and MP4 export is Phase 6. See [the architecture and plan](docs/ARCHITECTURE.md).
 
 ## Run it
 

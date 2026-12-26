@@ -1,8 +1,8 @@
 import * as ops from '../core/operations.ts';
 import { createProject } from '../core/project.ts';
-import type { Project, TrackKind } from '../types/project.ts';
+import type { MediaAsset, Project, TrackKind } from '../types/project.ts';
 import { createStore } from './createStore.ts';
-import { record, redo, startHistory, undo } from './history.ts';
+import { amend, record, redo, startHistory, undo } from './history.ts';
 import type { History } from './history.ts';
 
 export interface Selection {
@@ -57,7 +57,7 @@ export const actions = {
     const { project, clipId } = ops.addTextClip(getProject(), at, style);
     apply(project, null, { type: 'clip', id: clipId });
   },
-  updateClip: (id: string, patch: ops.ClipPatch, gesture?: string) => apply(ops.updateClip(getProject(), id, patch), gesture),
+  updateText: (id: string, patch: ops.TextPatch, gesture?: string) => apply(ops.updateText(getProject(), id, patch), gesture),
   updateTransform: (id: string, patch: Parameters<typeof ops.updateTransform>[2], gesture?: string) =>
     apply(ops.updateTransform(getProject(), id, patch), gesture),
   setTiming: (id: string, timing: Parameters<typeof ops.setClipTiming>[2]) => apply(ops.setClipTiming(getProject(), id, timing)),
@@ -68,6 +68,21 @@ export const actions = {
   duplicateClip: (id: string) => {
     const result = ops.duplicateClip(getProject(), id);
     if (result) apply(result.project, null, { type: 'clip', id: result.clipId });
+  },
+
+  /** Not an undo step: undoing an edit should never make an imported file vanish. */
+  addAsset: (asset: MediaAsset) => editor.set({ history: amend(editor.get().history, (project) => ops.addAsset(project, asset)) }),
+  /** For a replaced file, whose size and length are facts rather than edits. */
+  correctAsset: (id: string, facts: Partial<Omit<MediaAsset, 'id' | 'kind'>>) =>
+    editor.set({ history: amend(editor.get().history, (project) => ops.updateAsset(project, id, facts)) }),
+  renameAsset: (id: string, name: string) => name.trim() && apply(ops.updateAsset(getProject(), id, { name: name.trim() })),
+  removeAsset: (id: string) => apply(ops.removeAsset(getProject(), id)),
+  /** Returns where the clip landed, so the caller can show it. */
+  addMedia: (at: number, assetId: string, overlay: boolean): number | null => {
+    const result = ops.addMediaClip(getProject(), at, assetId, overlay);
+    if (!result) return null;
+    apply(result.project, null, { type: 'clip', id: result.clipId });
+    return ops.findClip(result.project, result.clipId)?.start ?? null;
   },
 
   addTrack: (kind: TrackKind) => {

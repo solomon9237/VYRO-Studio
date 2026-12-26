@@ -19,7 +19,7 @@ Three requirements shape everything else:
      ▲                     undo / redo             │
      └──────── subscribe ──────────┘               ├──▶ IndexedDB (autosave)
                                                    ▼
-                          drawFrame(project, time)  ◀── decoded media (Phase 2)
+                          drawFrame(project, time)  ◀── media engine
                               │              │
                         preview canvas   export encoder (Phase 6)
 ```
@@ -33,6 +33,14 @@ Three requirements shape everything else:
 **Edits are pure functions.** `core/operations.ts` takes a project and returns a new one. That makes undo cheap and lets rules such as "clips on a track never overlap" be tested without a browser.
 
 **Playback bypasses React.** The playhead changes up to 60 times a second, so the canvas, timecode and playhead subscribe to it directly.
+
+### How media works
+
+- **Import** opens each file in the browser, reads its size and length, makes a thumbnail, then keeps a copy in IndexedDB. The project stores only facts about the file.
+- **Preview** plays files through the browser's own video and audio elements. They are pooled, opened 1.5 seconds before they are needed, and corrected if they drift more than 0.2 seconds from the playhead.
+- **Deleting a file** edits the project, so undo works. The stored copy is cleared at a later start-up, once no project uses it.
+- **A file missing from the device** keeps its clips. Choosing the file again reconnects them.
+- **Animated GIFs** are treated as still images.
 
 ### One change to the brief: export engine
 
@@ -58,17 +66,20 @@ src/
     compositor.ts             Draws a frame
     textLayout.ts             Line wrapping
     playback.ts               Clock, play, seek
+    media/probe.ts            Checks a file and makes its thumbnail
+    media/mediaEngine.ts      Keeps video and sound in step with the playhead
   store/                      App state
     createStore.ts            Small store on React's useSyncExternalStore
     history.ts                Undo and redo
     editor.ts                 Project, selection, actions
+    library.ts                Import, relink and restore files
     preferences.ts, ui.ts     Saved preferences, open panels
   storage/                    IndexedDB and autosave
   hooks/                      Shortcuts, screen size
   components/                 ui, layout, panels, preview, inspector, timeline, dialogs, onboarding
 ```
 
-Later phases add `engine/media/` (decoding, thumbnails, waveforms), `engine/audio/` (Web Audio graph), `engine/effects/`, `engine/export/` and `workers/`.
+Later phases add `engine/audio/` (Web Audio graph), `engine/effects/`, `engine/export/` and `workers/`.
 
 ## 4. Libraries
 
@@ -78,7 +89,7 @@ Later phases add `engine/media/` (decoding, thumbnails, waveforms), `engine/audi
 | Vite, TypeScript | MIT, Apache-2.0 | Build and type checking | 1 |
 | Tailwind CSS | MIT | Styling | 1 |
 | Lucide | ISC | Icons | 1 |
-| Mediabunny | MPL-2.0 | Reading and writing MP4, MOV and WebM through WebCodecs | 2, 6 |
+| Mediabunny | MPL-2.0 | Reading and writing MP4, MOV and WebM through WebCodecs | 6 |
 | @ffmpeg/ffmpeg with @ffmpeg/core | MIT wrapper, GPL core | Fallback for formats and browsers WebCodecs cannot handle | 6 |
 
 State management and storage use browser and React features directly, so no library is needed. Supabase is left for an optional later phase.
@@ -104,7 +115,7 @@ Confirm each licence when it is installed. The FFmpeg core includes the GPL x264
 | Phase | Delivers | Finished when |
 | --- | --- | --- |
 | **1. Architecture and interface** | Layouts, project format, undo, autosave, drawing engine, text clips, tracks, playback clock | **Built** |
-| 2. Import and preview | Media library, video, image and audio clips, thumbnails, clear errors | A phone video plays in the preview with sound |
+| **2. Import and preview** | Media library, video, image and audio clips, thumbnails, clear errors | **Built.** Tested in desktop Chrome; still to confirm on real iPhone and Android devices |
 | 3. Timeline editing | Drag, trim, split, snapping, reorder tracks, drag from library | A three-clip edit can be made by touch and by mouse |
 | 4. Video and audio tools | Crop, speed, reverse, colour, volume, fades, waveforms, audio extraction | Sound and picture stay in sync after a speed change |
 | 5. Text, transitions, effects | Fonts, text styling, captions, stickers, transitions, filters, keyframes | Each effect looks the same in preview and in an exported frame |

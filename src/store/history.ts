@@ -37,3 +37,8 @@ export function redo<T>(history: History<T>): History<T> {
   if (next === undefined) return history;
   return { past: [...history.past, history.present], present: next, future: rest, gesture: null, gestureAt: 0 };
 }
+
+/** Applies a change to every step, for things undo should not take back, such as importing a file. */
+export function amend<T>(history: History<T>, change: (value: T) => T): History<T> {
+  return { ...history, past: history.past.map(change), present: change(history.present), future: history.future.map(change) };
+}

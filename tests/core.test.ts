@@ -5,8 +5,10 @@ import { createProject, parseProject, toCanvasSize } from '../src/core/project.t
 import { formatTimecode, snapToFrame, TICKS_PER_SECOND, ticksPerFrame } from '../src/core/time.ts';
 import { visibleClips } from '../src/engine/compositor.ts';
 import { wrapText } from '../src/engine/textLayout.ts';
-import { record, redo, startHistory, undo } from '../src/store/history.ts';
-import type { FrameRate } from '../src/types/project.ts';
+import { amend, record, redo, startHistory, undo } from '../src/store/history.ts';
+import { containSize, coverScale } from '../src/engine/compositor.ts';
+import { kindOf } from '../src/engine/media/probe.ts';
+import type { FrameRate, MediaAsset, MediaKind } from '../src/types/project.ts';
 
 const S = TICKS_PER_SECOND;
 const style = { text: 'Title', fontSize: 120, bold: true, y: 0 };
@@ -48,7 +50,7 @@ test('locked tracks refuse edits', () => {
   const { project, clipId } = ops.addTextClip(createProject(), 0, style);
   const trackId = ops.findClip(project, clipId)!.trackId;
   const locked = ops.updateTrack(project, trackId, { locked: true });
-  assert.equal(ops.updateClip(locked, clipId, { text: 'x' }), locked);
+  assert.equal(ops.updateText(locked, clipId, { text: 'x' }), locked);
   assert.equal(ops.updateTransform(locked, clipId, { x: 1 }), locked);
   assert.equal(ops.setClipTiming(locked, clipId, { start: S }), locked);
   assert.equal(ops.removeClip(locked, clipId), locked);
@@ -107,4 +109,79 @@ test('text wraps on words and keeps line breaks', () => {
   assert.deepEqual(wrapText('one two three', 7, measure), ['one two', 'three']);
   assert.deepEqual(wrapText('a\n\nb', 7, measure), ['a', '', 'b']);
   assert.deepEqual(wrapText('extraordinary', 5, measure), ['extraordinary']);
+});
+
+const asset = (id: string, kind: MediaKind, seconds = 0): MediaAsset => ({ id, kind, name: `${id}.file`, size: 1, duration: seconds * S, width: 1920, height: 1080 });
+const withMedia = () => [asset('v', 'video', 10), asset('i', 'image'), asset('a', 'audio', 4)].reduce(ops.addAsset, createProject());
+
+test('adding files one after another builds a sequence on the main track', () => {
+  const first = ops.addMediaClip(withMedia(), 0, 'v')!;
+  const second = ops.addMediaClip(first.project, 0, 'i')!;
+  const a = ops.findClip(second.project, first.clipId)!;
+  const b = ops.findClip(second.project, second.clipId)!;
+  assert.equal(a.trackId, b.trackId);
+  assert.equal(b.start, 10 * S);
+  assert.equal(b.duration, ops.IMAGE_CLIP_TICKS);
+  assert.equal(second.project.tracks.length, 4);
+});
+
+test('overlays sit in front at the playhead, and sound goes on an audio track', () => {
+  const base = ops.addMediaClip(withMedia(), 0, 'v')!.project;
+  const over = ops.addMediaClip(base, S, 'i', true)!;
+  const clip = ops.findClip(over.project, over.clipId)!;
+  assert.equal(clip.start, S);
+  assert.equal(visibleClips(over.project, 2 * S).at(-1)?.id, clip.id);
+  const sound = ops.addMediaClip(base, S, 'a', true)!;
+  assert.equal(ops.findTrack(sound.project, ops.findClip(sound.project, sound.clipId)!.trackId)?.kind, 'audio');
+});
+
+test('a locked main track gets a new track instead', () => {
+  const project = withMedia();
+  const main = project.tracks.find((t) => t.kind === 'video')!;
+  const result = ops.addMediaClip(ops.updateTrack(project, main.id, { locked: true }), 0, 'v')!;
+  assert.notEqual(ops.findClip(result.project, result.clipId)!.trackId, main.id);
+});
+
+test('video cannot run longer than its file, but an image can', () => {
+  const video = ops.addMediaClip(withMedia(), 0, 'v')!;
+  assert.equal(ops.setClipTiming(video.project, video.clipId, { duration: 99 * S }), video.project);
+  const image = ops.addMediaClip(withMedia(), 0, 'i')!;
+  assert.equal(ops.findClip(ops.setClipTiming(image.project, image.clipId, { duration: 99 * S }), image.clipId)?.duration, 99 * S);
+});
+
+test('deleting a file removes its clips unless a track is locked', () => {
+  const { project, clipId } = ops.addMediaClip(withMedia(), 0, 'v')!;
+  const removed = ops.removeAsset(project, 'v');
+  assert.equal(removed.clips.length, 0);
+  assert.equal(removed.media.length, 2);
+  const locked = ops.updateTrack(project, ops.findClip(project, clipId)!.trackId, { locked: true });
+  assert.equal(ops.removeAsset(locked, 'v'), locked);
+});
+
+test('undo never removes an imported file', () => {
+  let history = record(startHistory(createProject()), createProject('two'), null, 0);
+  history = amend(history, (project) => ops.addAsset(project, asset('v', 'video', 1)));
+  assert.equal(undo(history).present.media.length, 1);
+});
+
+test('projects from version 1 still open', () => {
+  const { project } = ops.addTextClip(createProject(), 0, style);
+  const old = JSON.parse(JSON.stringify({ ...project, schemaVersion: 1, media: undefined, tracks: project.tracks.map(({ muted: _, ...t }) => t) }));
+  assert.deepEqual(parseProject(old), project);
+  const media = ops.addMediaClip(withMedia(), 0, 'v')!.project;
+  assert.deepEqual(parseProject(JSON.parse(JSON.stringify(media))), media);
+  assert.equal(parseProject({ ...media, media: [] }), null);
+});
+
+test('file kinds come from the type, then the name', () => {
+  assert.equal(kindOf({ name: 'a.bin', type: 'video/mp4' }), 'video');
+  assert.equal(kindOf({ name: 'CLIP.MOV', type: '' }), 'video');
+  assert.equal(kindOf({ name: 'notes.pdf', type: 'application/pdf' }), null);
+});
+
+test('fit shows everything and fill leaves no gaps', () => {
+  const wide = { width: 1920, height: 1080 };
+  const fit = containSize(wide, 1080, 1920);
+  assert.equal(fit.width, 1080);
+  assert.equal(fit.height * coverScale(wide, 1080, 1920), 1920);
 });

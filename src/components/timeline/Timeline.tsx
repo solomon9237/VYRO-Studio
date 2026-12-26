@@ -1,18 +1,20 @@
 import { Copy, Plus, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { findClip, isClipLocked, projectDuration } from '../../core/operations.ts';
+import { clipName, findClip, isClipLocked, projectDuration } from '../../core/operations.ts';
 import { TRACK_LABEL } from '../../core/project.ts';
 import { toSeconds, TICKS_PER_SECOND } from '../../core/time.ts';
 import { playback } from '../../engine/playback.ts';
 import { MOD } from '../../hooks/useShortcuts.ts';
 import { useStore } from '../../store/createStore.ts';
+import { library } from '../../store/library.ts';
 import { actions, editor, getProject, selectedClipId, selectedTrackId, selectProject } from '../../store/editor.ts';
 import { preferences } from '../../store/preferences.ts';
-import type { TrackKind } from '../../types/project.ts';
+import type { Clip, TrackKind } from '../../types/project.ts';
 import { IconButton } from '../ui/controls.tsx';
 import { clampZoom, MAX_ZOOM, MIN_ZOOM, ticksToPixels } from './geometry.ts';
 import { Ruler } from './Ruler.tsx';
 import { TrackRow } from './TrackRow.tsx';
+import type { ClipView } from './TrackRow.tsx';
 
 /** Empty room after the last clip, so there is always somewhere to go. */
 const TAIL = 20 * TICKS_PER_SECOND;
@@ -21,15 +23,22 @@ export function Timeline({ compact }: { compact: boolean }) {
   const project = useStore(editor, selectProject);
   const clipId = useStore(editor, selectedClipId);
   const trackId = useStore(editor, selectedTrackId);
+  const files = useStore(library, (state) => state.files);
   const zoom = useStore(preferences, (state) => clampZoom(state.pixelsPerSecond));
   const scroller = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
   const [viewWidth, setViewWidth] = useState(0);
-  const headerWidth = compact ? 60 : 176;
+  const headerWidth = compact ? 60 : 200;
 
   const duration = projectDuration(project);
   const contentWidth = Math.max(viewWidth - headerWidth, ticksToPixels(Math.max(duration, 40 * TICKS_PER_SECOND) + TAIL, zoom));
-  const clipsByTrack = useMemo(() => new Map(project.tracks.map((track) => [track.id, project.clips.filter((clip) => clip.trackId === track.id)])), [project.tracks, project.clips]);
+  const clipsByTrack = useMemo(() => {
+    const view = (clip: Clip): ClipView => {
+      const file = clip.kind === 'text' ? undefined : files[clip.mediaId];
+      return { clip, name: clipName(project, clip), missing: clip.kind !== 'text' && !file, thumbnailUrl: file?.thumbnailUrl ?? null };
+    };
+    return new Map(project.tracks.map((track) => [track.id, project.clips.filter((clip) => clip.trackId === track.id).map(view)]));
+  }, [project, files]);
   const clip = findClip(project, clipId);
   const blocked = !clip ? 'Select a clip first' : isClipLocked(project, clip) && 'Unlock the track to edit this clip';
 

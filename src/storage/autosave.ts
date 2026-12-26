@@ -1,4 +1,5 @@
 import { actions, editor, getProject } from '../store/editor.ts';
+import { restoreFiles } from '../store/library.ts';
 import { ui } from '../store/ui.ts';
 import type { Project } from '../types/project.ts';
 import { loadLatestProject, saveProject } from './projectDb.ts';
@@ -27,6 +28,7 @@ export async function startAutosave(): Promise<void> {
   try {
     const project = await loadLatestProject();
     if (project) actions.load(project);
+    await restoreFiles();
   } catch (error) {
     console.error('Saved projects could not be read', error);
     ui.set({ saveStatus: 'failed' });
