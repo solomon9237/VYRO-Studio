@@ -17,6 +17,7 @@ import { Tooltip } from './components/ui/Tooltip.tsx';
 import { pause } from './engine/playback.ts';
 import { useCompact } from './hooks/useMediaQuery.ts';
 import { useShortcuts } from './hooks/useShortcuts.ts';
+import { Logo } from './components/ui/Logo.tsx';
 import { useStore } from './store/createStore.ts';
 import { preferences } from './store/preferences.ts';
 import { ui } from './store/ui.ts';
@@ -61,8 +62,8 @@ export function App() {
     // Colours the phone's status bar to match.
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', sky ? '#070d27' : light ? '#ffffff' : '#1a1a1a');
   }, [light, sky]);
-  // Too short to need a message. Showing the app first would flash it to people who must log in.
-  if (status === 'checking') return <div className="h-dvh bg-stage" />;
+  // Showing the app first would flash it to people who must log in.
+  if (status === 'checking') return <div className="grid h-dvh place-items-center bg-stage"><Logo size={72} /></div>;
   return locked ? <LoginGate /> : <Studio />;
 }
 

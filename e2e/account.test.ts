@@ -202,3 +202,47 @@ test('nobody is locked out while no way of logging in is ready', async ({ page }
   await page.goto('./');
   await expect(page.getByText('New video').first()).toBeVisible();
 });
+
+test('a phone that remembers login being off still shows it first', async ({ page }) => {
+  await pretendServer(page, { requireLogin: true, google: true });
+  await page.addInitScript(() => {
+    localStorage.setItem('vyro.login-ways', '{"google":false,"instantEmail":false}');
+    new MutationObserver(() => {
+      if (document.body?.innerText.includes('New video')) document.documentElement.dataset.flashed = 'yes';
+    }).observe(document, { childList: true, subtree: true });
+  });
+  // Slow enough for the home screen to flash past if it were shown while waiting.
+  await page.route(`${SERVER}/auth/v1/settings`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await route.fallback();
+  });
+  await page.goto('./');
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.dataset.flashed)).toBeUndefined();
+});
+
+test('login still comes first when the server does not answer', async ({ page }) => {
+  await pretendServer(page, { requireLogin: true, google: true });
+  await page.route(`${SERVER}/auth/v1/settings`, (route) => route.abort());
+  await page.goto('./');
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+  await expect(page.getByText('New video')).toHaveCount(0);
+});
+
+test('Log out is the last thing in Settings', async ({ page }) => {
+  await pretendServer(page, { requireLogin: true, google: true });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  await tab(page, 'Me').click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const buttons = page.getByRole('dialog').getByRole('button');
+  await expect(buttons.last()).toHaveText('Log out');
+  await buttons.last().click();
+  await expect(page.getByRole('heading', { name: 'Welcome to VYRO Studio' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Welcome to VYRO Studio' })).toBeVisible();
+  // Logging in again opens the home screen, not the settings that were left open.
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  await expect(page.getByLabel('New video')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

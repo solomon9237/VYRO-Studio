@@ -1,7 +1,7 @@
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { account } from '../../account/account.ts';
+import { account, logOut } from '../../account/account.ts';
 import { cacheSize, clearCache } from '../../storage/cache.ts';
 import { showHome } from '../../storage/session.ts';
 import { useStore } from '../../store/createStore.ts';
@@ -128,6 +128,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <Link label="Clear cache" value={formatBytes(size.model + size.drawings)} onClick={() => setPage('cache')} />
             <Fact label="Version">{VERSION}</Fact>
           </Group>
+          {status === 'in' && (
+            // Home first, so that an open project is saved before the login screen takes over.
+            <button type="button" onClick={() => void showHome().then(logOut)} className={`${ROW} my-2 justify-start text-danger hover:bg-raised active:bg-raised`}>
+              <LogOut size={19} aria-hidden />Log out
+            </button>
+          )}
         </>
       )}
     </Dialog>

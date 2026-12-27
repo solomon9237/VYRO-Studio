@@ -18,8 +18,10 @@ interface AccountState {
   notice: string;
 }
 
-const UNKNOWN: Ways = { google: false, instantEmail: false };
-export const account = createStore<AccountState>({ status: 'checking', required: false, ways: UNKNOWN, user: null, recovering: false, notice: '' });
+const NONE: Ways = { google: false, instantEmail: false };
+/** Assumed when Supabase does not answer, so that a slow connection never opens the app without a login. */
+const ASSUMED: Ways = { google: true, instantEmail: false };
+export const account = createStore<AccountState>({ status: 'checking', required: false, ways: NONE, user: null, recovering: false, notice: '' });
 
 const KEY = 'vyro.session';
 const WAYS_KEY = 'vyro.login-ways';
@@ -159,9 +161,10 @@ export async function startAccount(): Promise<void> {
   const returning = location.hash.includes('access_token=');
   const known = knownWays();
   const answer = askWays();
-  account.set(gate(config.requireLogin, known ?? UNKNOWN));
+  account.set(gate(config.requireLogin, known ?? NONE));
   if (session) account.set({ status: 'in', user: session.user });
-  else if (!known) account.set(gate(config.requireLogin, (await answer) ?? UNKNOWN));
+  // "No login needed" may be out of date, and believing it would show the app before the login screen.
+  else if (!account.get().required) account.set(gate(config.requireLogin, (await answer) ?? ASSUMED));
   void answer.then((ways) => ways && account.set(gate(config.requireLogin, ways)));
   // Someone on the way back from Google is about to be logged in, so the login screen would only flash past.
   if (!session && !returning) account.set({ status: 'out' });
