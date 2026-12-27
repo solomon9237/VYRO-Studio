@@ -4,8 +4,10 @@ import { hasFile } from '../../core/source.ts';
 import { formatClock, toSeconds } from '../../core/time.ts';
 import { estimateBytes, exportSize, exportVideo } from '../../engine/export/exporter.ts';
 import type { ExportProgress, ExportSettings } from '../../engine/export/exporter.ts';
+import { withEnding } from '../../engine/ending.ts';
 import { getProject } from '../../store/editor.ts';
 import { library } from '../../store/library.ts';
+import { preferences } from '../../store/preferences.ts';
 import type { FrameRate } from '../../types/project.ts';
 import { Button, Row, Segmented } from '../ui/controls.tsx';
 import { keepAwake } from './keepAwake.ts';
@@ -32,7 +34,8 @@ function explain(error: unknown): string {
 }
 
 export function VideoExport({ onBusy }: { onBusy: (busy: boolean) => void }) {
-  const project = getProject();
+  const { ending, endingText } = preferences.get();
+  const [project] = useState(() => (ending ? withEnding(getProject(), endingText) : getProject()));
   const [stage, setStage] = useState<Stage>({ name: 'settings' });
   const [settings, setSettings] = useState<ExportSettings>({ resolution: 1080, fps: project.frameRate, soundQuality: 192_000 });
   const abort = useRef<AbortController | null>(null);
@@ -99,7 +102,7 @@ export function VideoExport({ onBusy }: { onBusy: (busy: boolean) => void }) {
     return (
       <div className="space-y-4">
         <video src={stage.url} controls playsInline className="mx-auto max-h-[42dvh] max-w-full rounded-md bg-stage" />
-        <p className="text-dim">MP4, {megabytes(stage.blob.size)}, no watermark.</p>
+        <p className="text-dim">MP4, {megabytes(stage.blob.size)}{ending ? '' : ', no watermark'}.</p>
         <SaveFile blob={stage.blob} url={stage.url} extension="mp4" label="Download video" />
         <Button onClick={() => setStage({ name: 'settings' })}>Export again</Button>
       </div>
@@ -113,7 +116,7 @@ export function VideoExport({ onBusy }: { onBusy: (busy: boolean) => void }) {
       <Row label="Resolution"><Segmented label="Resolution" value={settings.resolution} onChange={(resolution) => setSettings({ ...settings, resolution })} options={[{ value: 720, label: '720p' }, { value: 1080, label: '1080p' }]} /></Row>
       <Row label="Frames per second"><Segmented label="Frames per second" value={settings.fps} onChange={(fps) => setSettings({ ...settings, fps })} options={rates.map((value) => ({ value, label: String(value) }))} /></Row>
       <Row label="Sound quality"><Segmented label="Sound quality" value={settings.soundQuality} onChange={(soundQuality) => setSettings({ ...settings, soundQuality })} options={[{ value: 128_000, label: 'Smaller' }, { value: 192_000, label: 'Good' }, { value: 256_000, label: 'Best' }]} /></Row>
-      <p className="text-dim tabular-nums">MP4, {width} × {height}, {formatClock(Math.ceil(toSeconds(length)))} long, up to about {megabytes(estimateBytes(project, settings))}. No watermark.</p>
+      <p className="text-dim tabular-nums">MP4, {width} × {height}, {formatClock(Math.ceil(toSeconds(length)))} long, up to about {megabytes(estimateBytes(project, settings))}. {ending ? 'Your ending is added after the video.' : 'No watermark.'}</p>
       {stage.error && <p role="alert" className="text-danger">{stage.error}</p>}
       <div className="*:w-full"><Button primary onClick={() => void start()}>Export video</Button></div>
       <p className="text-dim">The video is made on this device. Nothing is uploaded.</p>

@@ -12,10 +12,13 @@ export interface Preferences {
   tourSeen: boolean;
   pixelsPerSecond: number;
   captionLanguage: string;
+  /** Adds a short closing card to exported videos. */
+  ending: boolean;
+  endingText: string;
 }
 
 const KEY = 'vyro.preferences';
-const defaults: Preferences = { displayName: '', previewQuality: 1, safeGuides: false, snapping: true, closeGaps: true, tourSeen: false, pixelsPerSecond: 60, captionLanguage: 'en' };
+const defaults: Preferences = { displayName: '', previewQuality: 1, safeGuides: false, snapping: true, closeGaps: true, tourSeen: false, pixelsPerSecond: 60, captionLanguage: 'en', ending: false, endingText: 'Made with VYRO Studio' };
 
 function read(): Preferences {
   try {

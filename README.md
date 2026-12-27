@@ -27,6 +27,8 @@ npm run dev
 
 After that, every push to `main` updates the site.
 
+The version shown in Settings is kept in `src/version.ts` and `package.json`. Change both together.
+
 ## Accounts
 
 Accounts use [Supabase](https://supabase.com). Until `public/account.json` is filled in, the app is open to everyone:

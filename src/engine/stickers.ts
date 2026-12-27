@@ -1,3 +1,7 @@
+/** The VYRO logo. Drawn like a shape but not offered as a sticker. */
+export const LOGO_SYMBOL = 'vyro-logo';
+export const LOGO_PATH = 'M4 10H22.9L56.6 68.5 89 12.4 86.8 10H96L50 90ZM12.4 15H20L53.8 73.5 50 80.1ZM30.5 10H39.6L37.4 12.4 50 34 63.8 10H82.7L56.6 55.5ZM52.9 38.8 66.7 15H74.2L56.6 45.6Z';
+
 /** Shapes drawn in a 100 by 100 box. Used by the panel and the compositor alike. */
 export const SHAPES: Record<string, { label: string; path: string }> = {
   circle: { label: 'Circle', path: 'M50 5a45 45 0 1 0 0 90a45 45 0 1 0 0-90Z' },

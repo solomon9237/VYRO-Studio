@@ -7,7 +7,7 @@ import type { VisibleClip } from '../core/visual.ts';
 import type { Clip, MediaAsset, Project, StickerClip } from '../types/project.ts';
 import { drawText } from './drawText.ts';
 import { applyLook, isPlain } from './effects/lookPass.ts';
-import { EMOJI_FONT, SHAPES } from './stickers.ts';
+import { EMOJI_FONT, LOGO_PATH, LOGO_SYMBOL, SHAPES } from './stickers.ts';
 
 export type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -104,12 +104,12 @@ const STICKER_SIZE = 0.35;
 
 function drawSticker(ctx: Context, { symbol, tint }: StickerClip, side: number): void {
   const size = side * STICKER_SIZE;
-  const shape = SHAPES[symbol];
-  if (shape) {
+  const path = symbol === LOGO_SYMBOL ? LOGO_PATH : SHAPES[symbol]?.path;
+  if (path) {
     ctx.scale(size / 100, size / 100);
     ctx.translate(-50, -50);
     ctx.fillStyle = tint;
-    ctx.fill(new Path2D(shape.path), 'evenodd');
+    ctx.fill(new Path2D(path), 'evenodd');
     return;
   }
   ctx.font = `${size * 0.8}px ${EMOJI_FONT}`;

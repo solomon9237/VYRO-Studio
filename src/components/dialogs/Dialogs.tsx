@@ -3,7 +3,7 @@ import { ui } from '../../store/ui.ts';
 import { AutoCaptionsDialog } from './AutoCaptionsDialog.tsx';
 import { ExportDialog } from './ExportDialog.tsx';
 import { MediaDialog } from './MediaDialog.tsx';
-import { SettingsDialog } from './SettingsDialog.tsx';
+import { SettingsDialog } from '../settings/SettingsDialog.tsx';
 import { ShortcutsDialog } from './ShortcutsDialog.tsx';
 
 export function Dialogs() {
