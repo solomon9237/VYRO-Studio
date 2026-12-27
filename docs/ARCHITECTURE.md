@@ -52,6 +52,7 @@ Three requirements shape everything else:
 - The phone toolbar opens one group of properties at a time. `ShownSections` hides the rest of the same properties panel, so each control exists once.
 - Home tools are listed once, in `components/home/tools.ts`. Each either asks for files, opens a sheet, or has a `soon` note that says what it needs and what to use instead. No tool pretends to work.
 - AutoCut and Auto clipper go by loudness (`core/moments.ts`), Auto enhance and background removal by colour (`core/pictureAdvice.ts`). None of them uses an AI model. `core/assemble.ts` turns their answers into clips.
+- **Auto captions** (`engine/speech/`) run a Whisper model with transformers.js in a worker, on this device. The library comes with the app. The model comes from Hugging Face and the engine from jsDelivr, both once. `core/speech.ts` cuts the sound at pauses, because the library's own cutting gives wrong word times and silence makes the model invent words. WebAssembly is used rather than WebGPU, where word times leak graphics memory. The worker ends after each job to give its memory back. Each release runs the real model on a spoken clip in Chrome and in Safari's engine.
 - Templates (`engine/templates.ts`) are data. Their samples are drawn by the same `drawFrame` as a real video.
 - Retouch and background removal are part of the look pass, so the preview and export agree. Background removal takes out one colour. It cannot cut a person out of a busy scene.
 - The app opens on the home screen. A refresh returns to the project this tab was editing.
@@ -178,7 +179,7 @@ H.264 and AAC are covered by patents in some countries. The browser supplies the
 | 60 fps and many layers depend on the device | Preview can drop frames | Preview quality setting, already in place. Export is unaffected |
 | Browsers may delete site data when storage is low | Projects could be lost | The app asks for storage that is kept, and any project can be backed up to a file |
 | Background tabs are slowed down | Long exports can stall | The export screen asks the user to keep the page open, and stops the screen turning off |
-| Automatic captions need a speech model | Large download, slow on phones | Manual captions first. On-device recognition later, as an option |
+| Automatic captions need a speech model | About 85 MB to download once, slow on phones, weak in Yoruba and Hausa | A smaller model can be chosen, and the screen says what to expect |
 
 ### Measured in Phase 8
 

@@ -19,5 +19,6 @@ export default defineConfig({
     // The engines behind Firefox and Safari, for everything that needs no MP4.
     { name: 'firefox', testMatch: /basics|account/, use: { ...devices['Desktop Firefox'], viewport: { width: 1440, height: 860 } } },
     { name: 'webkit', testMatch: /basics|account/, use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 860 } } },
+    { name: 'webkit-speech', testMatch: /captions/, grep: /real speech/, use: { ...devices['Desktop Safari'] } },
   ],
 });

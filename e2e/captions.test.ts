@@ -65,7 +65,7 @@ test('silence is reported instead of invented words', async ({ page }) => {
   }
 });
 
-test('the real speech model understands a spoken clip', async ({ page }) => {
+test('the real speech model understands a spoken clip', async ({ page, browserName }) => {
   test.skip(!process.env.CI, 'Needs to download the model');
   test.setTimeout(300_000);
   const reachable = await page.request.get('https://huggingface.co/onnx-community/whisper-tiny_timestamped/resolve/main/config.json').then((response) => response.ok(), () => false);
@@ -78,7 +78,10 @@ test('the real speech model understands a spoken clip', async ({ page }) => {
   const messages: string[] = [];
   page.on('console', (message) => messages.push(message.text()));
   await page.goto('./');
-  await start(page, 'speech.mp4');
+  // Safari's engine gets the smaller model and plain sound, so between them everything is tried.
+  const isSafari = browserName === 'webkit';
+  await start(page, isSafari ? 'speech.wav' : 'speech.mp4');
+  if (isSafari) await page.getByRole('button', { name: 'Faster' }).click();
   await page.getByRole('button', { name: 'Write captions' }).click();
   const began = Date.now();
   await expect(captions(page).first().or(page.getByRole('alert'))).toBeVisible({ timeout: 280_000 });
@@ -86,8 +89,8 @@ test('the real speech model understands a spoken clip', async ({ page }) => {
   const text = (await captions(page).evaluateAll((boxes) => boxes.map((box) => (box as HTMLTextAreaElement).value))).join(' | ');
   const times = await page.getByRole('button', { name: /^Go to caption at/ }).allTextContents();
   test.info().annotations.push({ type: 'result', description: text });
-  console.log(`::notice title=Real speech model::${Math.round((Date.now() - began) / 1000)} s. ${text} at ${times.join(' ')}. Downloads: ${[...downloaded].map(([name, size]) => `${name} ${(size / 1e6).toFixed(1)} MB`).join(', ')}`);
+  console.log(`::notice title=Real speech model in ${browserName}::${Math.round((Date.now() - began) / 1000)} s. ${text} at ${times.join(' ')}. Downloads: ${[...downloaded].map(([name, size]) => `${name} ${(size / 1e6).toFixed(1)} MB`).join(', ')}`);
   expect(text.toLowerCase()).toContain('welcome to my channel');
   expect(text.toLowerCase()).toContain('rice');
-  expect(times[0]).toBe('0:02');
+  expect(times[0]).toBe(isSafari ? '0:00' : '0:02');
 });

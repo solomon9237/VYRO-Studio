@@ -2,7 +2,7 @@ export type SpeechModel = 'base' | 'tiny';
 
 /** Kept by onnx-community on Hugging Face. The `timestamped` versions can say when each word was spoken. */
 export const MODELS: Record<SpeechModel, { repo: string; label: string; megabytes: number }> = {
-  base: { repo: 'onnx-community/whisper-base_timestamped', label: 'More accurate', megabytes: 80 },
+  base: { repo: 'onnx-community/whisper-base_timestamped', label: 'More accurate', megabytes: 85 },
   tiny: { repo: 'onnx-community/whisper-tiny_timestamped', label: 'Faster', megabytes: 45 },
 };
 
