@@ -6,7 +6,7 @@ export type PanelId =
   | 'transitions' | 'filters' | 'captions';
 export type HomeTab = 'edit' | 'templates' | 'ai' | 'library' | 'me';
 export type HomeSheet = 'photo' | 'all' | 'shoot' | 'record' | 'clipper' | 'space' | 'desktop' | 'text' | 'soon';
-export type DialogId = 'settings' | 'export' | 'shortcuts' | 'media';
+export type DialogId = 'settings' | 'export' | 'shortcuts' | 'media' | 'autoCaptions';
 export type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'failed';
 
 /** A tool on the phone toolbar that shows part of the properties. */

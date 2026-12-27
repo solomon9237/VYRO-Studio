@@ -8,6 +8,7 @@ import { getProject } from '../../store/editor.ts';
 import { library } from '../../store/library.ts';
 import type { FrameRate } from '../../types/project.ts';
 import { Button, Row, Segmented } from '../ui/controls.tsx';
+import { keepAwake } from './keepAwake.ts';
 import { SaveFile } from './SaveFile.tsx';
 
 type Stage =
@@ -23,16 +24,6 @@ function timeLeft(seconds: number | null): string {
   if (seconds < 60) return `About ${Math.ceil(seconds)} seconds left`;
   const minutes = Math.ceil(seconds / 60);
   return `About ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left`;
-}
-
-/** Stops the screen turning off, because phones pause pages when it does. */
-async function keepAwake(): Promise<() => void> {
-  try {
-    const lock = await navigator.wakeLock.request('screen');
-    return () => void lock.release().catch(() => undefined);
-  } catch {
-    return () => undefined;
-  }
 }
 
 function explain(error: unknown): string {

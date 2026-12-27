@@ -46,11 +46,12 @@ function selectFirstPicture(): void {
   if (first) actions.select({ type: 'clip', id: first.id });
 }
 
-export type Then = 'nothing' | 'captions' | 'filters' | 'effects' | 'text' | 'transitions' | 'stickers' | 'speed' | 'crop' | 'adjust' | 'enhance' | 'retouch' | 'cutout' | 'reverse' | 'photo' | 'cover';
+export type Then = 'nothing' | 'autoCaptions' | 'captions' | 'filters' | 'effects' | 'text' | 'transitions' | 'stickers' | 'speed' | 'crop' | 'adjust' | 'enhance' | 'retouch' | 'cutout' | 'reverse' | 'photo' | 'cover';
 
 /** Opens the files with one tool ready to use on the first of them. */
 export async function startWith(files: File[], then: Then = 'nothing'): Promise<void> {
   if (files.length === 0 || !(await begin(files)) || then === 'nothing') return;
+  if (then === 'autoCaptions') return ui.set({ dialog: 'autoCaptions' });
   selectFirstPicture();
   const clip = getProject().clips.find(isPicture);
   switch (then) {

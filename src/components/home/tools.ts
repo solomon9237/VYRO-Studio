@@ -31,7 +31,7 @@ export const TOOLS = {
   shoot: { label: 'Shoot and record', icon: Camera, about: 'Film, take a photo or record your voice', open: sheet('shoot') },
   enhance: { label: 'Auto enhance', icon: SunMedium, about: 'Fixes light and colour by itself', files: { accept: PICTURE, multiple: true, use: (files) => startWith(files, 'enhance') } },
   cover: { label: 'Cover maker', icon: BookImage, about: 'A picture with a title, for your video cover', files: { accept: PICTURE, use: (files) => startWith(files, 'cover') } },
-  autoCaptions: { label: 'Auto captions', icon: Captions, about: 'Listens and writes the captions', soon: { why: 'Listening to speech needs a speech model that is still to be added. It can run on your phone for free, after one download.', instead: 'You can paste what is said and VYRO Studio times it for you, or import an SRT file.' } },
+  autoCaptions: { label: 'Auto captions', icon: Captions, about: 'Listens to the voice and writes the captions', files: { accept: `${VIDEO},audio/*`, use: (files) => startWith(files, 'autoCaptions') } },
   clipper: { label: 'Auto clipper', icon: Scissors, about: 'Keeps the liveliest parts of a long video', open: sheet('clipper') },
   removeBackground: { label: 'Remove background', icon: Eraser, about: 'Clears a green screen or plain wall', files: { accept: PICTURE, use: (files) => startWith(files, 'cutout') } },
   aiPhoto: { label: 'AI photo editor', icon: Images, about: 'Changes a photo from a description', soon: { why: PAID, instead: 'Photo tools has filters, retouching, light and colour, cropping and background removal.' } },
@@ -64,6 +64,6 @@ export const HOME_GRID: ToolId[] = [
 ];
 
 export const PHOTO_TOOLS: ToolId[] = ['filters', 'enhance', 'retouch', 'adjust', 'crop', 'removeBackground', 'cover', 'stickers'];
-export const SMART_TOOLS: ToolId[] = ['autoCut', 'clipper', 'enhance', 'retouch', 'removeBackground'];
+export const SMART_TOOLS: ToolId[] = ['autoCaptions', 'autoCut', 'clipper', 'enhance', 'retouch', 'removeBackground'];
 export const ALL_TOOLS = (Object.keys(TOOLS) as ToolId[]).filter((id) => id !== 'all');
 export const toolOf = (id: ToolId): Tool => TOOLS[id];

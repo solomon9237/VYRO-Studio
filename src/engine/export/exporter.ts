@@ -7,12 +7,12 @@ import { drawFrame, loadFonts } from '../compositor.ts';
 import { shrink } from '../media/mediaEngine.ts';
 import { AacEncoder, SAMPLE_RATE } from './aac/encoder.ts';
 import { BLOCK } from './aac/mdct.ts';
-import { readMp4 } from './mp4Reader.ts';
-import type { Mp4Track } from './mp4Reader.ts';
+import { MediaFiles } from './mediaFiles.ts';
+import type { OpenFiles } from './mediaFiles.ts';
 import { Mp4Writer } from './mp4Writer.ts';
 import { BackwardPictures, DecodedPictures, SoughtPictures } from './pictures.ts';
 import type { PictureReader } from './pictures.ts';
-import { audibleClips, openSound, SoundMixer } from './sound.ts';
+import { audibleClips, SoundMixer } from './sound.ts';
 
 export interface ExportSettings {
   /** Length of the shorter side: 720 or 1080. */
@@ -73,7 +73,6 @@ async function chooseEncoder(width: number, height: number, fps: number): Promis
   throw new Error('This device cannot make an MP4 at this size. Try 720p or 30 FPS, or another browser.');
 }
 
-export type OpenFiles = Record<string, { url: string } | undefined>;
 
 /** Opens each file once, and keeps readers only while their clips are on screen. */
 class Pictures {
@@ -82,9 +81,9 @@ class Pictures {
   private readonly current = new Map<string, CanvasImageSource>();
   private readonly project: Project;
   private readonly fps: number;
-  private readonly media: Media;
+  private readonly media: MediaFiles;
 
-  constructor(project: Project, fps: number, media: Media) {
+  constructor(project: Project, fps: number, media: MediaFiles) {
     this.project = project;
     this.fps = fps;
     this.media = media;
@@ -166,36 +165,6 @@ async function loadImage(url: string): Promise<CanvasImageSource> {
   return shrink(image);
 }
 
-class Media {
-  private readonly opened = new Map<string, Promise<{ file: Blob; tracks: Mp4Track[]; url: string }>>();
-  private readonly sounds = new Map<string, ReturnType<typeof openSound>>();
-  private readonly files: OpenFiles;
-
-  constructor(files: OpenFiles) {
-    this.files = files;
-  }
-
-  open(id: string) {
-    let found = this.opened.get(id);
-    if (!found) {
-      const url = this.files[id]?.url;
-      if (!url) return Promise.reject(new Error('A file used in this video is missing. Choose it again in the media library.'));
-      found = fetch(url).then((response) => response.blob()).then(async (file) => ({ file, url, tracks: await readMp4(file).catch(() => []) }));
-      this.opened.set(id, found);
-    }
-    return found;
-  }
-
-  sound(id: string) {
-    let found = this.sounds.get(id);
-    if (!found) {
-      found = this.open(id).then(({ file, tracks }) => openSound(file, tracks));
-      this.sounds.set(id, found);
-    }
-    return found;
-  }
-}
-
 /** Lets the page respond to taps. Encoding would otherwise freeze it. */
 const breathe = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
 const KEYFRAME_SECONDS = 2;
@@ -235,7 +204,7 @@ export async function exportVideo(project: Project, files: OpenFiles, settings: 
     },
     error: (error) => { failure = error; },
   });
-  const media = new Media(files);
+  const media = new MediaFiles(files);
   const pictures = new Pictures(project, fps, media);
   const mixer = audibleClips(project).length > 0 ? new SoundMixer(project, (id) => media.sound(id)) : null;
   const sound = new AacEncoder(settings.soundQuality);

@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
 test('every home tool opens something or says why it cannot', async ({ page }) => {
   const tools = page.getByRole('region', { name: 'Tools' });
   await expect(tools.locator('input[type=file], button')).toHaveCount(18);
-  for (const name of ['AI generator', 'Auto captions', 'AI photo editor', 'Avatar tools', 'Generate media']) {
+  for (const name of ['AI generator', 'AI photo editor', 'Avatar tools', 'Generate media']) {
     await tools.getByRole('button', { name: `${name}, not available yet` }).click();
     await expect(page.getByRole('dialog').getByText('Not available yet')).toBeVisible();
     await page.getByRole('button', { name: 'Close', exact: true }).click();

@@ -159,7 +159,7 @@ export function addCaptions(project: Project, lines: Line[], style: TextStyle): 
   if (placed.length === 0) return project;
 
   const existing = captionsOf(project).at(0);
-  const usable = project.tracks.find((track) => track.id === existing?.trackId && !track.locked);
+  const usable = project.tracks.find((track) => !track.locked && (existing ? track.id === existing.trackId : track.kind === 'text' && track.name === CAPTIONS_TRACK));
   let tracks = project.tracks;
   let trackId = usable?.id;
   if (!trackId || placed.some((line) => !isFree(project, trackId as string, line.start, line.duration))) {
@@ -174,6 +174,15 @@ export function addCaptions(project: Project, lines: Line[], style: TextStyle): 
     return existing ? { ...clip, transform: existing.transform } : clip;
   });
   return { ...project, tracks, clips: [...project.clips, ...clips] };
+}
+
+/** Swaps every caption for new ones, keeping the look and place of the old. Captions on a locked track stay. */
+export function replaceCaptions(project: Project, lines: Line[], style: TextStyle): Project {
+  const old = captionsOf(project).filter((clip) => !isClipLocked(project, clip));
+  const first = old[0];
+  const gone = new Set(old.map((clip) => clip.id));
+  const cleared = { ...project, clips: project.clips.filter((clip) => !gone.has(clip.id)) };
+  return addCaptions(cleared, lines, first ? { ...style, ...captionLook(first), y: first.transform.y } : style);
 }
 
 const captionLook = ({ fontSize, color, bold, italic, align, font, background, outline, shadow, reveal, accent, animation }: TextClip) =>

@@ -75,6 +75,7 @@ export const actions = {
     apply(project, null, { type: 'clip', id: clipId });
   },
   addCaptions: (lines: Line[], style: ops.TextStyle) => apply(ops.addCaptions(getProject(), lines, style)),
+  replaceCaptions: (lines: Line[], style: ops.TextStyle) => apply(ops.replaceCaptions(getProject(), lines, style), null, null),
   styleCaptions: (patch: ops.TextPatch) => apply(ops.styleCaptions(getProject(), patch)),
   copyCaptionLook: (id: string) => apply(ops.copyCaptionLook(getProject(), id)),
   setTiming: (id: string, timing: Parameters<typeof ops.setClipTiming>[2]) => apply(ops.setClipTiming(getProject(), id, timing)),

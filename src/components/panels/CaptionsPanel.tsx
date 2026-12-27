@@ -1,13 +1,15 @@
+import { Captions } from 'lucide-react';
 import { useState } from 'react';
 import { parseSubtitles, splitScript } from '../../core/captions.ts';
 import { captionsOf, isClipLocked } from '../../core/operations.ts';
-import type { TextPatch, TextStyle } from '../../core/operations.ts';
+import type { TextPatch } from '../../core/operations.ts';
 import { formatClock, toSeconds, TICKS_PER_SECOND } from '../../core/time.ts';
-import { PLAIN_TEXT } from '../../core/visual.ts';
 import { pause, playback, seek } from '../../engine/playback.ts';
 import { useStore } from '../../store/createStore.ts';
 import { actions, editor, selectedClipId, selectProject } from '../../store/editor.ts';
+import { ui } from '../../store/ui.ts';
 import { Button } from '../ui/controls.tsx';
+import { CAPTION_STYLE } from './captionStyle.ts';
 import { ImportButton } from './ImportButton.tsx';
 
 const LOOKS: { name: string; sample: string; look: TextPatch }[] = [
@@ -16,7 +18,6 @@ const LOOKS: { name: string; sample: string; look: TextPatch }[] = [
   { name: 'Highlight', sample: "font-['Montserrat'] font-bold text-[#ffd34d]", look: { font: 'montserrat', bold: true, color: '#ffffff', outline: '#000000', background: null, reveal: 'highlight', accent: '#ffd34d' } },
   { name: 'One by one', sample: "font-['Anton']", look: { font: 'anton', bold: false, color: '#ffffff', outline: '#000000', background: null, reveal: 'words' } },
 ];
-const FIRST_STYLE: TextStyle = { ...PLAIN_TEXT, ...LOOKS[0]?.look, text: '', fontSize: 62, bold: true, y: 0.3 };
 
 export function CaptionsPanel() {
   const project = useStore(editor, selectProject);
@@ -27,20 +28,24 @@ export function CaptionsPanel() {
 
   const addScript = () => {
     pause();
-    actions.addCaptions(splitScript(script, playback.get().tick), FIRST_STYLE);
+    actions.addCaptions(splitScript(script, playback.get().tick), CAPTION_STYLE);
     setScript('');
   };
   const importFile = async (file: File) => {
     const lines = parseSubtitles(await file.text());
     setProblem(lines.length === 0 ? `No captions were found in ${file.name}. Choose an SRT or VTT file.` : '');
-    actions.addCaptions(lines, FIRST_STYLE);
+    actions.addCaptions(lines, CAPTION_STYLE);
   };
 
   return (
     <div className="space-y-4">
+      <div className="space-y-2 *:first:w-full">
+        <Button primary onClick={() => ui.set({ dialog: 'autoCaptions' })}><Captions size={17} aria-hidden />Auto captions</Button>
+        <p className="text-sm text-dim">Listens to your video and writes them for you, on this device.</p>
+      </div>
       <div className="space-y-2">
         <textarea aria-label="Caption script" rows={4} value={script} onChange={(event) => setScript(event.target.value)} placeholder="Type or paste what is said" className="block w-full resize-y rounded-md bg-raised px-2.5 py-2 text-sm placeholder:text-dim" />
-        <Button primary disabled={!script.trim()} onClick={addScript}>Add captions at playhead</Button>
+        <Button disabled={!script.trim()} onClick={addScript}>Add captions at playhead</Button>
         <p className="text-sm text-dim">The text is cut into short captions at a normal speaking pace. Drag them on the timeline to match the voice.</p>
       </div>
       <ImportButton quiet accept=".srt,.vtt,text/vtt" onFiles={([file]) => file && void importFile(file)}>Import SRT or VTT file</ImportButton>
@@ -63,7 +68,7 @@ export function CaptionsPanel() {
           </ul>
         </>
       )}
-      {captions.length > 0 && <Button onClick={() => { const last = captions.at(-1); const at = last ? last.start + last.duration : 0; actions.addCaptions([{ start: at, duration: 2 * TICKS_PER_SECOND, text: 'New caption' }], FIRST_STYLE); seek(at); }}>Add one more</Button>}
+      {captions.length > 0 && <Button onClick={() => { const last = captions.at(-1); const at = last ? last.start + last.duration : 0; actions.addCaptions([{ start: at, duration: 2 * TICKS_PER_SECOND, text: 'New caption' }], CAPTION_STYLE); seek(at); }}>Add one more</Button>}
     </div>
   );
 }

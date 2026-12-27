@@ -101,7 +101,7 @@ function Soon() {
       <p className="text-base font-medium">Not available yet</p>
       <p className="text-dim">{soon.why}</p>
       {soon.instead && <p className="text-dim"><span className="text-ink">What you can use today:</span> {soon.instead}</p>}
-      {id === 'autoCaptions' ? <ToolRow id="captions" /> : <Button onClick={close}>OK</Button>}
+      <Button onClick={close}>OK</Button>
     </div>
   );
 }

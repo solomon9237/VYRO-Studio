@@ -11,10 +11,11 @@ export interface Preferences {
   closeGaps: boolean;
   tourSeen: boolean;
   pixelsPerSecond: number;
+  captionLanguage: string;
 }
 
 const KEY = 'vyro.preferences';
-const defaults: Preferences = { displayName: '', previewQuality: 1, safeGuides: false, snapping: true, closeGaps: true, tourSeen: false, pixelsPerSecond: 60 };
+const defaults: Preferences = { displayName: '', previewQuality: 1, safeGuides: false, snapping: true, closeGaps: true, tourSeen: false, pixelsPerSecond: 60, captionLanguage: 'en' };
 
 function read(): Preferences {
   try {

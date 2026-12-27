@@ -7,7 +7,7 @@ export function AiTab() {
       <h1 className="text-2xl font-medium">AI Lab</h1>
       <section>
         <h2 className="font-medium">Smart tools</h2>
-        <p className="mt-1 mb-2 text-sm text-dim">These work by themselves on your own device. They measure sound and colour, so they are free, private and need no AI service.</p>
+        <p className="mt-1 mb-2 text-sm text-dim">These work by themselves on your own device, so they are free and private. Auto captions uses a speech model. The others go by sound and colour.</p>
         <div className="-mx-3">{SMART_TOOLS.map((id) => <ToolRow key={id} id={id} />)}</div>
       </section>
       <section>
