@@ -3,7 +3,7 @@ import { createId } from '../core/project.ts';
 import { floorToFrame, TICKS_PER_SECOND, toSeconds } from '../core/time.ts';
 import { makeFilmstrip } from '../engine/media/filmstrip.ts';
 import type { Filmstrip } from '../engine/media/filmstrip.ts';
-import { whenIdle } from '../engine/idle.ts';
+import { markBusy, whenIdle } from '../engine/idle.ts';
 import { measurePeaks } from '../engine/audio/peaks.ts';
 import { kindOf, probeFile } from '../engine/media/probe.ts';
 import type { Probe } from '../engine/media/probe.ts';
@@ -113,19 +113,26 @@ function release(file: OpenFile): void {
   if (file.thumbnailUrl) URL.revokeObjectURL(file.thumbnailUrl);
 }
 
-async function withProbe(file: File, use: (probe: Probe, url: string) => void): Promise<void> {
+async function withProbe(file: File, use: (probe: Probe, url: string, file: File) => void): Promise<void> {
   const home = getProject().id;
-  const url = URL.createObjectURL(file);
   library.set({ importing: [...library.get().importing, file.name] });
+  // Keeps timeline pictures from being made meanwhile. Phones cannot open many videos at once.
+  markBusy();
+  const busy = setInterval(markBusy, 500);
   try {
-    const probe = await probeFile(file, url);
+    const { probe, url, file: opened } = await probeFile(file);
     // Opening another project while a file is being read cancels the import.
     if (getProject().id !== home) return URL.revokeObjectURL(url);
-    use(probe, url);
+    try {
+      use(probe, url, opened);
+    } catch (error) {
+      URL.revokeObjectURL(url);
+      throw error;
+    }
   } catch (error) {
-    URL.revokeObjectURL(url);
     report(file.name, error instanceof Error ? error.message : 'This file could not be opened.');
   } finally {
+    clearInterval(busy);
     const importing = [...library.get().importing];
     importing.splice(importing.indexOf(file.name), 1);
     library.set({ importing });
@@ -152,9 +159,9 @@ export async function importFiles(list: Iterable<File>, onReady?: (id: string) =
       else report(file.name, 'This file is already in your library.');
       continue;
     }
-    await withProbe(file, (probe, url) => {
+    await withProbe(file, (probe, url, opened) => {
       const asset: MediaAsset = { id: createId(), kind: probe.kind, name: file.name, ...facts(file, probe) };
-      void open(asset.id, file, url, probe.thumbnail);
+      void open(asset.id, opened, url, probe.thumbnail);
       actions.addAsset(asset);
       onReady?.(asset.id);
     });
@@ -164,13 +171,13 @@ export async function importFiles(list: Iterable<File>, onReady?: (id: string) =
 /** Reconnects a missing file to the clips that use it. */
 export async function relinkFile(id: string, file: File): Promise<void> {
   dismissProblems();
-  await withProbe(file, (probe, url) => {
+  await withProbe(file, (probe, url, opened) => {
     const asset = findAsset(getProject(), id);
     if (!asset) return URL.revokeObjectURL(url);
     const next = facts(file, probe);
     if (probe.kind !== asset.kind) throw new Error(`Choose ${asset.kind === 'audio' ? 'a sound' : `${asset.kind === 'image' ? 'an' : 'a'} ${asset.kind}`} file to replace “${asset.name}”.`);
     if (next.duration < asset.duration) throw new Error(`This file is shorter than “${asset.name}”, so your clips would not fit.`);
-    void open(id, file, url, probe.thumbnail);
+    void open(id, opened, url, probe.thumbnail);
     actions.correctAsset(id, next);
   });
 }

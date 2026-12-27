@@ -9,7 +9,7 @@ export function Hero({ children }: { children: ReactNode }) {
   return (
     <section className="relative isolate -mx-4 -mt-2 overflow-hidden px-4 pt-4 text-white md:mx-0 md:rounded-3xl md:px-6 md:pt-6">
       <img src={sky} alt="" className="absolute inset-0 -z-30 size-full object-cover" />
-      <img src={light} alt="" className="glow-breath absolute top-0 -left-5 -z-20 w-80 max-w-none mix-blend-screen md:-top-4 md:left-36 md:w-115" />
+      <img src={light} alt="" className="glow-breath absolute top-[21px] left-[23px] -z-20 w-[235px] max-w-none md:top-[15px] md:left-[205px] md:w-[337px]" />
       <img src={portrait} alt="Alexander, who made VYRO Studio" className="absolute top-14 -right-17 -z-10 w-86 max-w-none mask-b-from-80% md:top-8 md:right-0 md:w-100" />
       {/* The sky clears into the white page behind the buttons. */}
       <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-28 bg-linear-to-t from-stage to-transparent" />

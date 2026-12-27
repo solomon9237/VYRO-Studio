@@ -1,4 +1,5 @@
 import type { AccountConfig } from './config.ts';
+import { finishGoogle, startGoogle } from './google.ts';
 
 export interface User {
   id: string;
@@ -80,7 +81,7 @@ const toSession = (raw: RawSession): Session => ({
 });
 
 /** The parts of Supabase's login service this app uses. Passwords go straight to it and are never kept. */
-export function authApi({ url, key }: AccountConfig) {
+export function authApi({ url, key, googleClientId }: AccountConfig) {
   async function send<T>(method: string, path: string, body?: object, token?: string): Promise<T> {
     let response: Response;
     try {
@@ -109,7 +110,13 @@ export function authApi({ url, key }: AccountConfig) {
       return { google: external?.google === true, instantEmail: instant === true };
     },
     /** Google's own page asks for the password. It comes back here with the login after the # in the address. */
-    googleAddress: (): string => `${url}/auth/v1/authorize?provider=google&${home()}`,
+    googleAddress: async (): Promise<string> => (googleClientId ? startGoogle(googleClientId) : `${url}/auth/v1/authorize?provider=google&${home()}`),
+    /** For a login that came straight from Google. */
+    logInWithIdToken: async (idToken: string, state: string): Promise<Session> => {
+      const nonce = finishGoogle(state);
+      if (!nonce) throw new AuthError('stale', 'That login took too long or was started somewhere else. Please try again.', true);
+      return toSession(await send('POST', 'token?grant_type=id_token', { provider: 'google', id_token: idToken, nonce }));
+    },
     logIn: async (email: string, password: string): Promise<Session> =>
       toSession(await send('POST', 'token?grant_type=password', { email, password })),
     /** Null when the email has to be confirmed before logging in. */

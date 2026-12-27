@@ -3,7 +3,8 @@
 (function () {
   function show(title, body) {
     var root = document.getElementById('root');
-    if (!root || (modern && root.childNodes.length)) return;
+    // The logo shown while loading does not count as the app having started.
+    if (!root || (modern && root.childNodes.length && !root.querySelector('[data-splash]'))) return;
     root.textContent = '';
     var box = document.createElement('div');
     box.style.cssText = 'max-width:420px;margin:18vh auto 0;padding:0 24px;font:16px/1.6 system-ui,sans-serif;color:' + (dark ? '#f1ede4' : '#1a1917');

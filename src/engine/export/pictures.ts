@@ -1,3 +1,4 @@
+import { openVideo } from '../media/wake.ts';
 import type { Mp4Track } from './mp4Reader.ts';
 
 /** Gives the exact picture at any moment of a file. */
@@ -188,14 +189,7 @@ export class SoughtPictures implements PictureReader {
   }
 
   async at(seconds: number): Promise<CanvasImageSource | null> {
-    this.ready ??= (() => {
-      this.element.muted = true;
-      this.element.playsInline = true;
-      this.element.preload = 'auto';
-      const loaded = this.event('loadeddata');
-      this.element.src = this.url;
-      return loaded;
-    })();
+    this.ready ??= openVideo(this.element, this.url, STUCK_MS);
     await this.ready;
     const target = seconds + 0.001;
     if (Math.abs(this.element.currentTime - target) > 0.0005) {

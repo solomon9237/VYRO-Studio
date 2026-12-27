@@ -108,7 +108,7 @@ function LoggedOut() {
           <h1 className="text-2xl font-medium">Welcome to VYRO Studio</h1>
           <p className="mt-1.5 text-dim">Log in or create an account to start editing. It is free.</p>
         </div>
-        <button type="button" disabled={leaving} onClick={() => { setLeaving(true); logInWithGoogle(); }} className="h-13 w-full rounded-lg bg-gold text-base font-medium text-stage hover:bg-glow disabled:opacity-60">{leaving ? 'Opening Google…' : 'Continue with Google'}</button>
+        <button type="button" disabled={leaving} onClick={() => { setLeaving(true); void logInWithGoogle().catch(() => setLeaving(false)); }} className="h-13 w-full rounded-lg bg-gold text-base font-medium text-stage hover:bg-glow disabled:opacity-60">{leaving ? 'Opening Google…' : 'Continue with Google'}</button>
         <p aria-hidden className="flex items-center gap-3 text-sm text-dim before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or use your email</p>
         <div className="grid gap-2.5">
           <button type="button" onClick={() => go('create')} className={EMAIL_CHOICE}>Create new account</button>
@@ -207,8 +207,9 @@ export function AccountScreen() {
       <p className="mt-8 border-t border-line pt-4 text-sm leading-relaxed text-dim">
         {user
           ? 'Your projects and videos stay in this browser. They are not uploaded, so they will not appear on another device, and logging out does not remove them from this one.'
-          : required ? 'Your videos stay on this device. Only your name, email and login are kept with your account.' : 'You can edit and export without an account. Your videos stay on this device either way.'}
+          : required ? 'VYRO Studio is a free video editor that runs in your browser. Your videos stay on this device. Only your name, email and login are kept with your account.' : 'You can edit and export without an account. Your videos stay on this device either way.'}
       </p>
+      {!user && <p className="mt-3 flex gap-5 text-sm">{[['privacy.html', 'Privacy Policy'], ['terms.html', 'Terms']].map(([href, label]) => <a key={href} href={`./${href}`} className="py-2 text-gold underline underline-offset-2 hover:text-glow">{label}</a>)}</p>}
     </div>
   );
 }

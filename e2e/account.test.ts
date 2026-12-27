@@ -280,3 +280,46 @@ test('an old saved copy of the page is replaced by the new release, once', async
   expect(loads).toBe(2);
   await expect(page.getByLabel('New video')).toBeVisible();
 });
+
+test('with a client ID, Google is asked directly and its note is checked', async ({ page }) => {
+  await pretendServer(page, { requireLogin: true, google: true });
+  await page.route('**/account.json', (route) => route.fulfill({ json: { supabaseUrl: SERVER, supabaseKey: 'sb_publishable_test', requireLogin: true, googleClientId: 'client-1' } }));
+  let asked = new URLSearchParams();
+  await page.route('https://accounts.google.com/**', (route) => {
+    asked = new URL(route.request().url()).searchParams;
+    const address = `${asked.get('redirect_uri')}#id_token=signed-note&state=${asked.get('state')}`;
+    return route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(address)})</script>` });
+  });
+  const sent: { nonce: string; id_token: string; provider: string }[] = [];
+  await page.route(`${SERVER}/auth/v1/token?grant_type=id_token`, (route) => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    sent.push(route.request().postDataJSON() as (typeof sent)[number]);
+    return route.fulfill({ headers, json: { access_token: 'token', refresh_token: 'again', expires_in: 3600, user: { id: '1', email: 'grace@example.com', user_metadata: { full_name: 'Grace Bello' }, app_metadata: { providers: ['google'] } } } });
+  });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  await expect(page.getByLabel('New video')).toBeVisible();
+  expect(asked.get('client_id')).toBe('client-1');
+  expect(asked.get('redirect_uri')).toBe(new URL('./', page.url()).href);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ provider: 'google', id_token: 'signed-note' });
+  // Google only ever sees the fingerprint of the secret that is given to Supabase.
+  const print = await page.evaluate(async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((byte) => byte.toString(16).padStart(2, '0')).join(''), sent[0]!.nonce);
+  expect(asked.get('nonce')).toBe(print);
+  expect(page.url()).not.toContain('signed-note');
+
+  // The same address opened by someone who did not start a login here gets nowhere.
+  await page.evaluate(() => localStorage.removeItem('vyro.session'));
+  await page.goto('about:blank');
+  await page.goto('./#id_token=signed-note&state=made-up');
+  await expect(page.getByRole('status')).toContainText('try again');
+  expect(sent).toHaveLength(1);
+});
+
+test('the privacy policy and terms can be read without logging in', async ({ page }) => {
+  await pretendServer(page, { requireLogin: true, google: true });
+  await page.goto('./');
+  await expect(page.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', './privacy.html');
+  await expect(page.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', './terms.html');
+});

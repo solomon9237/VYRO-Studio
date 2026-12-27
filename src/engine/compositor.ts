@@ -208,7 +208,8 @@ export async function loadFonts(project: Project): Promise<boolean> {
   );
   const missing = [...new Set(needed)].filter((font) => !loaded.has(font));
   if (missing.length === 0) return false;
-  await Promise.all(missing.map((font) => document.fonts.load(font).then(() => loaded.add(font), () => undefined)));
+  // One letter from each file a font may be split into, so both are loaded.
+  await Promise.all(missing.map((font) => document.fonts.load(font, 'A\u01ce').then(() => loaded.add(font), () => undefined)));
   return true;
 }
 

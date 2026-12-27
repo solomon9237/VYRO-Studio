@@ -12,6 +12,12 @@ test('accounts stay off until both values are filled in', () => {
   assert.deepEqual(parseConfig({ supabaseUrl: ' https://a.supabase.co/ ', supabaseKey: 'sb_publishable_1' }), { url: 'https://a.supabase.co', key: 'sb_publishable_1', requireLogin: false });
 });
 
+test('a Google client ID is optional', () => {
+  const base = { supabaseUrl: 'https://a.supabase.co', supabaseKey: 'k' };
+  assert.equal(parseConfig({ ...base, googleClientId: ' 1.apps.googleusercontent.com ' })?.googleClientId, '1.apps.googleusercontent.com');
+  assert.equal(parseConfig({ ...base, googleClientId: '' })?.googleClientId, undefined);
+});
+
 test('secret keys are recognised and never published', async () => {
   assert.deepEqual(['sb_secret_1', jwt('service_role'), jwt('anon'), 'sb_publishable_1'].map(isSecretKey), [true, true, false, false]);
   const { supabaseKey } = JSON.parse(await readFile('public/account.json', 'utf8')) as { supabaseKey: string };

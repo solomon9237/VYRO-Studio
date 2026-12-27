@@ -38,10 +38,11 @@ export function FilePicker({ accept, multiple, capture, label, onFiles, classNam
         capture={capture}
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
-          // Cleared so the same file can be chosen twice in a row.
-          event.target.value = '';
-          onFiles(files);
+          if (files.length > 0) onFiles(files);
         }}
+        // Cleared so the same file can be chosen twice in a row. Not after choosing, because
+        // the phone may then take the files back before they are read.
+        onClick={(event) => { event.currentTarget.value = ''; }}
         className="absolute inset-0 w-full cursor-pointer opacity-0"
       />
     </label>

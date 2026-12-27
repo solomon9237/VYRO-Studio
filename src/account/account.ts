@@ -19,7 +19,7 @@ interface AccountState {
 }
 
 const NONE: Ways = { google: false, instantEmail: false };
-/** Assumed when Supabase does not answer, so that a slow connection never opens the app without a login. */
+/** Assumed until Supabase answers, so that the login screen comes at once and a slow connection never opens the app without one. */
 const ASSUMED: Ways = { google: true, instantEmail: false };
 export const account = createStore<AccountState>({ status: 'checking', required: false, ways: NONE, user: null, recovering: false, notice: '' });
 
@@ -28,7 +28,7 @@ const WAYS_KEY = 'vyro.login-ways';
 const CONFIG_KEY = 'vyro.account-config';
 const EARLY_MS = 60_000;
 const WAIT_MS = 5000;
-const FIRST_WAIT_MS = 20_000;
+const CONFIG_WAIT_MS = 20_000;
 
 let api: ReturnType<typeof authApi> | null = null;
 let session: Session | null = null;
@@ -98,8 +98,8 @@ async function askWays(): Promise<Ways | null> {
   return ways;
 }
 
-export function logInWithGoogle(): void {
-  location.assign(connected().googleAddress());
+export async function logInWithGoogle(): Promise<void> {
+  location.assign(await connected().googleAddress());
 }
 
 export async function logIn(email: string, password: string): Promise<void> {
@@ -133,10 +133,15 @@ async function readLink(): Promise<boolean> {
   const params = new URLSearchParams(location.hash.slice(1));
   const accessToken = params.get('access_token');
   const refreshToken = params.get('refresh_token');
+  const idToken = params.get('id_token');
   const error = params.get('error_code') ?? params.get('error');
-  if (!accessToken && !error) return false;
+  if (!accessToken && !idToken && !error) return false;
   // Kept out of the address bar and history, because it is as good as a password.
   history.replaceState(null, '', location.pathname + location.search);
+  if (idToken) {
+    use(await connected().logInWithIdToken(idToken, params.get('state') ?? ''));
+    return true;
+  }
   const type = params.get('type');
   // Google sends no type. Its users carry on to the app, and people from an email see what it did.
   if (type || !accessToken) ui.set({ view: 'home', homeTab: 'me' });
@@ -153,30 +158,28 @@ async function readLink(): Promise<boolean> {
   return true;
 }
 
-/** The settings from `account.json`, or the last ones seen if a poor connection keeps them from arriving. */
-async function readConfig(): Promise<unknown> {
-  let saved: string | null = null;
+/** Asks for `account.json` and keeps it for the next visit. */
+async function fetchConfig(): Promise<unknown> {
+  const response = await fetch('./account.json', { cache: 'no-cache', signal: AbortSignal.timeout(CONFIG_WAIT_MS) });
+  const value: unknown = response.ok ? await response.json() : null;
   try {
-    saved = localStorage.getItem(CONFIG_KEY);
+    localStorage.setItem(CONFIG_KEY, JSON.stringify(value));
+  } catch {
+    // Asked again next time.
+  }
+  return value;
+}
+
+/** The settings from the last visit, so that opening the app does not wait for the network. Changes count from the next one. */
+async function readConfig(): Promise<unknown> {
+  let saved: unknown = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? 'null');
   } catch {
     // Storage can be blocked.
   }
-  try {
-    const response = await fetch('./account.json', { cache: 'no-cache', signal: AbortSignal.timeout(saved ? WAIT_MS : FIRST_WAIT_MS) });
-    const value: unknown = response.ok ? await response.json() : null;
-    try {
-      localStorage.setItem(CONFIG_KEY, JSON.stringify(value));
-    } catch {
-      // Asked again next time.
-    }
-    return value;
-  } catch {
-    try {
-      return JSON.parse(saved ?? 'null') as unknown;
-    } catch {
-      return null;
-    }
-  }
+  const fresh = fetchConfig().catch(() => null);
+  return parseConfig(saved) ? saved : fresh;
 }
 
 export async function startAccount(): Promise<void> {
@@ -185,13 +188,13 @@ export async function startAccount(): Promise<void> {
   if (!config) return account.set({ status: 'off' });
   api = authApi(config);
   session = stored();
-  const returning = location.hash.includes('access_token=');
+  const returning = /(access|id)_token=/.test(location.hash);
   const known = knownWays();
   const answer = askWays();
-  account.set(gate(config.requireLogin, known ?? NONE));
+  // "No way in" may be out of date, and believing it would show the app before the login screen.
+  const usable = known && (known.google || known.instantEmail || !config.requireLogin) ? known : null;
+  account.set(gate(config.requireLogin, usable ?? (config.requireLogin ? ASSUMED : NONE)));
   if (session) account.set({ status: 'in', user: session.user });
-  // "No login needed" may be out of date, and believing it would show the app before the login screen.
-  else if (!account.get().required) account.set(gate(config.requireLogin, (await answer) ?? ASSUMED));
   void answer.then((ways) => ways && account.set(gate(config.requireLogin, ways)));
   // Someone on the way back from Google is about to be logged in, so the login screen would only flash past.
   if (!session && !returning) account.set({ status: 'out' });

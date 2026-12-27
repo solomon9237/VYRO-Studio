@@ -7,6 +7,7 @@ import { library } from '../../store/library.ts';
 import type { Clip, Project } from '../../types/project.ts';
 import { connectSound, FADE_MS, resumeSound } from '../audio/output.ts';
 import type { Output } from '../audio/output.ts';
+import { hasPicture, wake } from './wake.ts';
 
 /**
  * Keeps browser media elements in step with the playhead.
@@ -72,7 +73,10 @@ function createSlot(kind: Slot['kind']): Slot {
   element.preload = 'auto';
   if (element instanceof HTMLVideoElement) element.playsInline = true;
   const slot: Slot = { element, kind, clipId: null, url: '', want: 0, sent: -1, output: null, started: false, askedAt: 0, fade: 0, jumpedAt: 0, held: null };
-  element.addEventListener('loadedmetadata', () => sendSeek(slot));
+  element.addEventListener('loadedmetadata', () => {
+    sendSeek(slot);
+    if (element instanceof HTMLVideoElement) setTimeout(() => void wakeSlot(slot, element), WAKE_AFTER_MS);
+  });
   element.addEventListener('loadeddata', announce);
   element.addEventListener('playing', () => {
     if (element.paused || slot.started) return;
@@ -87,6 +91,20 @@ function createSlot(kind: Slot['kind']): Slot {
   });
   slots.push(slot);
   return slot;
+}
+
+const WAKE_AFTER_MS = 600;
+
+/** Shows the picture of a paused video on phones that would otherwise wait for Play. */
+async function wakeSlot(slot: Slot, element: HTMLVideoElement): Promise<void> {
+  const { url } = slot;
+  if (!url || playing || !element.paused || hasPicture(element)) return;
+  element.muted = true;
+  await wake(element, 0, () => playing);
+  if (slot.url !== url || playing) return;
+  slot.sent = -1;
+  sendSeek(slot);
+  announce();
 }
 
 const HELD_SIDE = 960;

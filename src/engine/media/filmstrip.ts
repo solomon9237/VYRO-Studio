@@ -1,4 +1,5 @@
 import { whenIdle } from '../idle.ts';
+import { openVideo, showAt } from './wake.ts';
 
 /** Small pictures taken along a video, side by side in one image, for drawing on its clips. */
 export interface Filmstrip<Image = string> {
@@ -16,14 +17,6 @@ const MOST = 60;
 const SHORTEST_STEP = 0.5;
 const PATIENCE_MS = 10_000;
 
-function next(element: HTMLVideoElement, event: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Too slow')), PATIENCE_MS);
-    element.addEventListener(event, () => { clearTimeout(timer); resolve(); }, { once: true });
-    element.addEventListener('error', () => { clearTimeout(timer); reject(new Error('Unreadable')); }, { once: true });
-  });
-}
-
 /** `isWanted` is asked before each picture, so that work stops when the file is closed. */
 export async function makeFilmstrip(url: string, duration: number, isWanted: () => boolean): Promise<Filmstrip<Blob> | null> {
   const count = Math.max(1, Math.min(MOST, Math.ceil(duration / SHORTEST_STEP)));
@@ -34,22 +27,18 @@ export async function makeFilmstrip(url: string, duration: number, isWanted: () 
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) return null;
 
+  // Opened only once nothing else needs a decoder.
+  await whenIdle();
+  if (!isWanted()) return null;
   const video = document.createElement('video');
-  video.muted = true;
-  video.playsInline = true;
-  video.preload = 'auto';
   try {
-    const loaded = next(video, 'loadeddata');
-    video.src = url;
-    await loaded;
+    await openVideo(video, url, PATIENCE_MS);
     const { videoWidth: width, videoHeight: height } = video;
     const side = Math.min(width, height);
     for (let i = 0; i < count; i += 1) {
       await whenIdle();
       if (!isWanted()) return null;
-      const sought = next(video, 'seeked');
-      video.currentTime = (i + 0.5) * step;
-      await sought;
+      if (!(await showAt(video, (i + 0.5) * step, PATIENCE_MS))) return null;
       ctx.drawImage(video, (width - side) / 2, (height - side) / 2, side, side, (i % STRIP_COLUMNS) * CELL, Math.floor(i / STRIP_COLUMNS) * CELL, CELL, CELL);
     }
   } finally {
