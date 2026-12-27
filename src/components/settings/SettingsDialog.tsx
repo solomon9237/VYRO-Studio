@@ -24,7 +24,7 @@ const ROW = 'flex min-h-14 w-full items-center justify-between gap-4 px-5 text-l
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="border-b-8 border-stage pt-4 pb-2 last:border-0">
+    <section className="border-b-8 border-raised pt-4 pb-2 last:border-0">
       <h3 className="px-5 pb-1 text-lg font-medium">{title}</h3>
       {children}
     </section>

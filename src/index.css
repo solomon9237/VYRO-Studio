@@ -56,5 +56,31 @@
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 }
 
+/*
+ * Everything outside the editor is white. The editor stays dark, so that colours in
+ * a video are not judged against a bright screen. These rules sit outside the layers
+ * so that they win over the utilities.
+ */
+.light {
+  color-scheme: light;
+  --color-stage: #ffffff;
+  --color-panel: #ffffff;
+  --color-raised: #f4f1eb;
+  --color-hover: #eae5da;
+  --color-line: #ddd7ca;
+  --color-ink: #1a1917;
+  --color-dim: #665f54;
+  --color-danger: #b0321c;
+}
+/* Bright gold cannot be read as text on white, so words use a deeper one. */
+.light .text-gold, .light .marker\:text-gold *::marker { color: #80590f; }
+.light .hover\:text-glow:hover { color: #573c08; }
+.light .bg-gold { color: #121110; }
+.light :focus-visible { outline-color: #80590f; }
+.light input[role='switch']::before { background: #ffffff; }
+.light input[role='switch']:not(:checked) { background: #b5ad9e; }
+/* The logo was drawn for a dark ground, so it brings its own. */
+.light .logo { padding: 4px; border-radius: 8px; background: #1a1a1a; }
+
 @utility scrollbar-thin { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
 @utility scrollbar-none { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }

@@ -1,6 +1,6 @@
 export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <svg viewBox="190 230 645 564" width={size} height={size} role="img" aria-label="VYRO Studio" className="shrink-0">
+    <svg viewBox="190 230 645 564" width={size} height={size} role="img" aria-label="VYRO Studio" className="logo shrink-0">
       <defs>
         <radialGradient id="vyro-gold" gradientUnits="userSpaceOnUse" cx="528" cy="490" r="300">
           <stop offset="0" stopColor="#f6ecb4" />

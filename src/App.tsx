@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { account } from './account/account.ts';
 import { LoginGate } from './components/account/AccountScreen.tsx';
 import { Dialogs } from './components/dialogs/Dialogs.tsx';
@@ -50,9 +50,19 @@ function CompactWorkspace() {
 export function App() {
   const status = useStore(account, (state) => state.status);
   const required = useStore(account, (state) => state.required);
+  const editing = useStore(ui, (state) => state.view === 'editor');
+  const locked = required && status === 'out';
+  const light = locked || !editing;
+  useLayoutEffect(() => {
+    const page = document.documentElement;
+    page.classList.toggle('light', light);
+    page.style.background = light ? '#ffffff' : '#1a1a1a';
+    // Colours the phone's status bar to match.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#ffffff' : '#1a1a1a');
+  }, [light]);
   // Too short to need a message. Showing the app first would flash it to people who must log in.
   if (status === 'checking') return <div className="h-dvh bg-stage" />;
-  return required && status === 'out' ? <LoginGate /> : <Studio />;
+  return locked ? <LoginGate /> : <Studio />;
 }
 
 function Studio() {

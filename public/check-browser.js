@@ -6,18 +6,25 @@
     if (!root || (modern && root.childNodes.length)) return;
     root.textContent = '';
     var box = document.createElement('div');
-    box.style.cssText = 'max-width:420px;margin:18vh auto 0;padding:0 24px;font:16px/1.6 system-ui,sans-serif;color:#f1ede4';
+    box.style.cssText = 'max-width:420px;margin:18vh auto 0;padding:0 24px;font:16px/1.6 system-ui,sans-serif;color:' + (dark ? '#f1ede4' : '#1a1917');
     var heading = document.createElement('h1');
     heading.style.cssText = 'font-size:22px;margin:0 0 8px';
     heading.appendChild(document.createTextNode(title));
     var text = document.createElement('p');
-    text.style.cssText = 'margin:0;color:#b0a99b';
+    text.style.cssText = 'margin:0;color:' + (dark ? '#b0a99b' : '#665f54');
     text.appendChild(document.createTextNode(body));
     box.appendChild(heading);
     box.appendChild(text);
     root.appendChild(box);
   }
-  document.documentElement.style.background = '#1a1a1a';
+  // The editor is dark and the rest is white. This matches the one about to open, so it does not flash.
+  var dark = false;
+  try {
+    dark = Boolean(sessionStorage.getItem('vyro-editing'));
+  } catch (error) {
+    // Storage can be blocked. The home screen opens then.
+  }
+  document.documentElement.style.background = dark ? '#1a1a1a' : '#ffffff';
 
   var modern = false;
   try {

@@ -55,3 +55,14 @@ test('clearing the cache keeps the project', async ({ page }) => {
   await page.reload();
   await expect(clip).toBeVisible();
 });
+
+test('home is white and the editor is dark', async ({ page }) => {
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(await background()).toBe('rgb(255, 255, 255)');
+  await page.getByLabel('New video').setInputFiles(media('yellow.png'));
+  await expect(page.getByRole('button', { name: 'Image clip: yellow.png' })).toBeVisible();
+  expect(await background()).toBe('rgb(26, 26, 26)');
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(page.getByLabel('New video')).toBeVisible();
+  expect(await background()).toBe('rgb(255, 255, 255)');
+});

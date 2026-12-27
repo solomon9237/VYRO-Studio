@@ -43,7 +43,7 @@ export function EditTab() {
           {saved.slice(0, RECENT).map(({ id, name, cover, project }) => (
             <button key={id} type="button" disabled={!project} aria-label={`Open ${name}`} onClick={() => run(() => openProject(id))} className="relative grid size-22 shrink-0 place-items-center overflow-hidden rounded-xl bg-raised disabled:opacity-50 sm:size-32">
               <Cover blob={cover} fill />
-              <span className="absolute inset-x-0 bottom-0 truncate bg-linear-to-t from-black/85 to-transparent px-2 pt-6 pb-1.5 text-left text-xs">{name}</span>
+              <span className="absolute inset-x-0 bottom-0 truncate bg-linear-to-t from-black/85 to-transparent px-2 pt-6 pb-1.5 text-left text-xs text-white">{name}</span>
             </button>
           ))}
           <button type="button" aria-label="All projects" onClick={() => ui.set({ homeTab: 'library' })} className="grid w-12 shrink-0 place-items-center rounded-xl bg-raised text-dim hover:text-ink"><ChevronRight size={22} aria-hidden /></button>
