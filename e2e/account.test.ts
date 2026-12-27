@@ -1,0 +1,128 @@
+import { expect, test } from 'playwright/test';
+import type { Page } from 'playwright/test';
+
+const SERVER = 'https://accounts.test';
+const PASSWORD = 'correct-horse';
+
+/** Stands in for Supabase, answering as its documentation describes. */
+async function pretendServer(page: Page, { confirmEmails = false } = {}) {
+  const users = new Map<string, { password: string; name: string }>();
+  let current = '';
+  const seen: string[] = [];
+  await page.route('**/account.json', (route) => route.fulfill({ json: { supabaseUrl: SERVER, supabaseKey: 'sb_publishable_test' } }));
+  await page.route(`${SERVER}/**`, async (route) => {
+    const request = route.request();
+    const { pathname, searchParams } = new URL(request.url());
+    const path = pathname.replace('/auth/v1/', '');
+    const body = (request.postDataJSON() ?? {}) as { email?: string; password?: string; data?: { name: string }; refresh_token?: string };
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    seen.push(`${request.method()} ${path}`);
+    const reply = (json: object, status = 200) => route.fulfill({ status, json, headers });
+    const refuse = (error_code: string, status = 400) => reply({ code: status, error_code, msg: 'refused' }, status);
+    const user = () => ({ id: '1', email: current, user_metadata: { name: users.get(current)?.name } });
+    const session = () => reply({ access_token: 'token', refresh_token: 'again', expires_in: 3600, user: user() });
+    if (path === 'signup') {
+      if (users.has(body.email!)) return refuse('user_already_exists', 422);
+      users.set(body.email!, { password: body.password!, name: body.data!.name });
+      current = body.email!;
+      return confirmEmails ? reply({ id: '1', email: current }) : session();
+    }
+    if (path === 'token' && searchParams.get('grant_type') === 'password') {
+      if (users.get(body.email!)?.password !== body.password) return refuse('invalid_credentials');
+      current = body.email!;
+      return session();
+    }
+    if (path === 'token') return refuse('refresh_token_not_found');
+    if (path === 'user' && request.method() === 'PUT') users.get(current)!.password = body.password!;
+    if (path === 'user') return request.headers()['authorization'] === 'Bearer token' ? reply(user()) : refuse('bad_jwt', 403);
+    return reply({});
+  });
+  return { users, seen };
+}
+
+const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name, exact: true });
+
+async function create(page: Page): Promise<void> {
+  await page.goto('./');
+  await tab(page, 'Log in').click();
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByLabel('Name').fill('Ada Obi');
+  await page.getByLabel('Email').fill('ada@example.com');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create account' }).click();
+}
+
+test('an account can be created, kept, left and entered again', async ({ page }) => {
+  const { seen } = await pretendServer(page);
+  await create(page);
+  await expect(page.getByRole('heading', { name: 'Ada Obi' })).toBeVisible();
+  // The password is sent to the server and kept nowhere in the browser.
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain(PASSWORD);
+
+  await page.reload();
+  await tab(page, 'Account').click();
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(tab(page, 'Log in')).toBeVisible();
+  expect(seen).toContain('POST logout');
+  expect(await page.evaluate(() => localStorage.getItem('vyro.session'))).toBeNull();
+
+  await page.getByLabel('Email').fill('ada@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('wrong password');
+  await page.locator('form button[type=submit]').click();
+  await expect(page.getByRole('alert')).toContainText('not right');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.locator('form button[type=submit]').click();
+  await expect(page.getByRole('heading', { name: 'Ada Obi' })).toBeVisible();
+});
+
+test('a new account waits for its email, and the link logs in', async ({ page }) => {
+  await pretendServer(page, { confirmEmails: true });
+  await create(page);
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+  await page.goto('about:blank');
+  await page.goto('./#access_token=token&refresh_token=again&expires_in=3600&type=signup');
+  await expect(page.getByRole('status')).toContainText('confirmed');
+  expect(page.url()).not.toContain('token');
+});
+
+test('a reset link asks for a new password, and an old link says so', async ({ page }) => {
+  const { users } = await pretendServer(page);
+  await create(page);
+  await expect(page.getByRole('heading', { name: 'Ada Obi' })).toBeVisible();
+  await page.goto('about:blank');
+  await page.goto('./#access_token=token&refresh_token=again&expires_in=3600&type=recovery');
+  await page.getByLabel('New password').fill('another-horse');
+  await page.getByRole('button', { name: 'Save password' }).click();
+  await expect(page.getByRole('status')).toContainText('saved');
+  expect(users.get('ada@example.com')?.password).toBe('another-horse');
+
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await page.goto('about:blank');
+  await page.goto('./#error=access_denied&error_code=otp_expired');
+  await expect(page.getByRole('status')).toContainText('expired');
+});
+
+test('an ended login is dropped, but not because the connection is', async ({ page }) => {
+  await pretendServer(page);
+  await create(page);
+  await expect(page.getByRole('heading', { name: 'Ada Obi' })).toBeVisible();
+  const expire = () => page.evaluate(() => {
+    const session = JSON.parse(localStorage.getItem('vyro.session')!) as object;
+    localStorage.setItem('vyro.session', JSON.stringify({ ...session, expiresAt: 0 }));
+  });
+  await expire();
+  await page.route(`${SERVER}/auth/v1/token**`, (route) => route.abort());
+  await page.reload();
+  await expect(tab(page, 'Account')).toBeVisible();
+  await page.unroute(`${SERVER}/auth/v1/token**`);
+  await page.reload();
+  await expect(tab(page, 'Log in')).toBeVisible();
+});
+
+test('without a server set up, nothing about accounts is shown', async ({ page }) => {
+  await page.route('**/account.json', (route) => route.fulfill({ json: { supabaseUrl: '', supabaseKey: '' } }));
+  await page.goto('./');
+  await expect(tab(page, 'Settings')).toBeVisible();
+  await expect(tab(page, 'Log in')).toHaveCount(0);
+});

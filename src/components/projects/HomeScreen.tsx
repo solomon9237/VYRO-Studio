@@ -1,8 +1,10 @@
-import { FolderOpen, Plus, Settings } from 'lucide-react';
+import { FolderOpen, Plus, Settings, UserRound } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { account } from '../../account/account.ts';
 import { useStore } from '../../store/createStore.ts';
 import { ui } from '../../store/ui.ts';
 import { Logo } from '../ui/Logo.tsx';
+import { AccountScreen } from '../account/AccountScreen.tsx';
 import { CreateScreen } from './CreateScreen.tsx';
 import { ProjectsList } from './ProjectsList.tsx';
 
@@ -17,6 +19,7 @@ function Tab({ icon: Icon, label, active, onClick }: { icon: LucideIcon; label: 
 
 export function HomeScreen() {
   const tab = useStore(ui, (state) => state.homeTab);
+  const status = useStore(account, (state) => state.status);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-stage">
       <header className="mx-auto flex w-full max-w-3xl shrink-0 items-center gap-2.5 px-4 pt-4 pb-3">
@@ -24,11 +27,12 @@ export function HomeScreen() {
         <p className="text-lg font-medium">VYRO Studio</p>
       </header>
       <main className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-        <div className="mx-auto max-w-3xl px-4 pt-2 pb-8">{tab === 'create' ? <CreateScreen /> : <ProjectsList />}</div>
+        <div className="mx-auto max-w-3xl px-4 pt-2 pb-8">{tab === 'account' && status !== 'off' ? <AccountScreen /> : tab === 'projects' ? <ProjectsList /> : <CreateScreen />}</div>
       </main>
       <nav aria-label="Main" className="flex shrink-0 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:absolute md:inset-x-0 md:top-3 md:mx-auto md:w-full md:max-w-3xl md:justify-end md:gap-1 md:border-0 md:bg-transparent md:px-4">
         <Tab icon={Plus} label="Create" active={tab === 'create'} onClick={() => ui.set({ homeTab: 'create' })} />
         <Tab icon={FolderOpen} label="Projects" active={tab === 'projects'} onClick={() => ui.set({ homeTab: 'projects' })} />
+        {status !== 'off' && <Tab icon={UserRound} label={status === 'in' ? 'Account' : 'Log in'} active={tab === 'account'} onClick={() => ui.set({ homeTab: 'account' })} />}
         <Tab icon={Settings} label="Settings" onClick={() => ui.set({ dialog: 'settings' })} />
       </nav>
     </div>

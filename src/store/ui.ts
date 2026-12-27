@@ -15,7 +15,7 @@ export interface Focus {
 
 interface UiState {
   view: 'editor' | 'home';
-  homeTab: 'create' | 'projects';
+  homeTab: 'create' | 'projects' | 'account';
   /** False until a project is opened. */
   hasProject: boolean;
   panel: PanelId;

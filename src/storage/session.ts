@@ -111,12 +111,13 @@ export async function startProject(canvas?: Pick<CanvasSettings, 'aspect' | 'wid
   await show(project);
 }
 
-export async function showHome(): Promise<void> {
+export async function showHome(homeTab: 'create' | 'account' = 'create'): Promise<void> {
+  if (ui.get().view === 'home') return ui.set({ homeTab, dialog: null });
   pause();
   await settleCurrent();
   remember(null);
   await updateCover().catch(() => undefined);
-  ui.set({ view: 'home', homeTab: 'create', sheet: null, dialog: null });
+  ui.set({ view: 'home', homeTab, sheet: null, dialog: null });
 }
 
 /** Renames any saved project, including the one that is open. */

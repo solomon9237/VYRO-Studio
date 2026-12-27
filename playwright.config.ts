@@ -17,7 +17,7 @@ export default defineConfig({
     { name: 'chrome', testIgnore: /phone/, use: { ...devices['Desktop Chrome'], channel: 'chrome', viewport: { width: 1440, height: 860 } } },
     { name: 'android', testMatch: /phone/, use: { ...devices['Pixel 7'], channel: 'chrome' } },
     // The engines behind Firefox and Safari, for everything that needs no MP4.
-    { name: 'firefox', testMatch: /basics/, use: { ...devices['Desktop Firefox'], viewport: { width: 1440, height: 860 } } },
-    { name: 'webkit', testMatch: /basics/, use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 860 } } },
+    { name: 'firefox', testMatch: /basics|account/, use: { ...devices['Desktop Firefox'], viewport: { width: 1440, height: 860 } } },
+    { name: 'webkit', testMatch: /basics|account/, use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 860 } } },
   ],
 });

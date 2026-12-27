@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { startAccount } from './account/account.ts';
 import { App } from './App.tsx';
 import { ErrorScreen } from './components/ErrorScreen.tsx';
 import './index.css';
@@ -14,6 +15,7 @@ if (!document.documentElement.hasAttribute('data-too-old')) {
   // Restore first, so the saved project never flashes in after an empty one.
   void startSession().finally(() => {
     startMedia();
+    void startAccount().catch((error: unknown) => console.error('Accounts could not start', error));
     // Clears the message from check-browser.js if loading was slow.
     root.replaceChildren();
     createRoot(root).render(

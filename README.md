@@ -26,3 +26,18 @@ npm run dev
 2. Open **Actions**, choose **Build and deploy**, and press **Run workflow**.
 
 After that, every push to `main` updates the site.
+
+## Accounts
+
+Logging in is optional and uses [Supabase](https://supabase.com). It stays hidden until `public/account.json` is filled in:
+
+```json
+{
+  "supabaseUrl": "https://your-project.supabase.co",
+  "supabaseKey": "your publishable (or anon) key"
+}
+```
+
+Both values are safe to publish. Never put a `sb_secret_` or `service_role` key there. In Supabase, under Authentication, URL Configuration, set the Site URL to the address of the app, so that links in emails lead back to it. Supabase's built-in email only reaches members of your own team, so either turn off "Confirm email" or connect an email service (custom SMTP).
+
+Projects and videos are not uploaded. An account holds only a name, an email and a password, and Supabase keeps the password.
