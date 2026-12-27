@@ -178,7 +178,7 @@ test('Google is the first thing shown, and leads into the app', async ({ page })
   await page.goto('./');
   await expect(page.getByRole('heading', { name: 'Welcome to VYRO Studio' })).toBeVisible();
   await expect(page.getByText('New video')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Use email instead' }).click();
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(page.getByLabel('Email')).toBeVisible();
   await page.getByRole('button', { name: 'Continue with Google' }).click();
   await page.getByRole('button', { name: 'Continue with Google' }).click();
@@ -245,4 +245,38 @@ test('Log out is the last thing in Settings', async ({ page }) => {
   await page.getByRole('button', { name: 'Continue with Google' }).click();
   await expect(page.getByLabel('New video')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a new account can be created from the first screen', async ({ page }) => {
+  await pretendServer(page, { requireLogin: true, google: true });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Create new account' }).click();
+  await page.getByLabel('Name').fill('Ada Obi');
+  await page.getByLabel('Email').fill('ada@example.com');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByLabel('New video')).toBeVisible();
+});
+
+test('a poor connection does not open the app without a login', async ({ page }) => {
+  await pretendServer(page, { requireLogin: true, google: true });
+  await page.goto('./');
+  await expect(page.getByRole('button', { name: 'Create new account' })).toBeVisible();
+  await page.route('**/account.json', (route) => route.abort());
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Create new account' })).toBeVisible();
+});
+
+test('an old saved copy of the page is replaced by the new release, once', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.getByLabel('New video')).toBeVisible();
+  test.skip((await page.locator('script[type="module"][src*="assets/index-"]').count()) === 0, 'Only a real build names its files by release.');
+  let loads = 0;
+  page.on('load', () => loads++);
+  await page.route((url) => url.pathname.endsWith('/'), (route) => (route.request().resourceType() === 'document' ? route.continue() : route.fulfill({ contentType: 'text/html', body: '<script src="./assets/index-newer123.js"></script>' })));
+  await page.goto('./');
+  await expect.poll(() => loads).toBe(2);
+  await page.waitForTimeout(1500);
+  expect(loads).toBe(2);
+  await expect(page.getByLabel('New video')).toBeVisible();
 });

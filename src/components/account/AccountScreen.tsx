@@ -11,6 +11,8 @@ import { Tooltip } from '../ui/Tooltip.tsx';
 const MIN_PASSWORD = 8;
 const INPUT = 'h-12 w-full rounded-lg border border-line bg-panel px-3.5 focus:border-gold';
 
+const EMAIL_CHOICE = 'h-13 w-full rounded-lg border border-line bg-panel text-base font-medium hover:bg-raised active:bg-raised';
+
 type Mode = 'choose' | 'login' | 'create' | 'forgot' | 'sent-confirm' | 'sent-reset';
 
 function Field({ label, ...input }: { label: string; value: string; onChange: (value: string) => void; type?: string; autoComplete: string; maxLength?: number }) {
@@ -104,10 +106,14 @@ function LoggedOut() {
       <div className="space-y-4">
         <div>
           <h1 className="text-2xl font-medium">Welcome to VYRO Studio</h1>
-          <p className="mt-1.5 text-dim">Log in to start editing. It is free.</p>
+          <p className="mt-1.5 text-dim">Log in or create an account to start editing. It is free.</p>
         </div>
         <button type="button" disabled={leaving} onClick={() => { setLeaving(true); logInWithGoogle(); }} className="h-13 w-full rounded-lg bg-gold text-base font-medium text-stage hover:bg-glow disabled:opacity-60">{leaving ? 'Opening Google…' : 'Continue with Google'}</button>
-        <p className="text-center text-sm"><TextButton onClick={() => go('login')}>Use email instead</TextButton></p>
+        <p aria-hidden className="flex items-center gap-3 text-sm text-dim before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or use your email</p>
+        <div className="grid gap-2.5">
+          <button type="button" onClick={() => go('create')} className={EMAIL_CHOICE}>Create new account</button>
+          <button type="button" onClick={() => go('login')} className={EMAIL_CHOICE}>Log in</button>
+        </div>
       </div>
     );
   }
@@ -211,7 +217,7 @@ export function AccountScreen() {
 export function LoginGate() {
   return (
     <div className="h-dvh overflow-y-auto bg-stage scrollbar-thin">
-      <header className="mx-auto flex max-w-sm items-center gap-2.5 px-4 pt-6 sm:px-0 sm:pt-14">
+      <header className="mx-auto flex max-w-104 items-center gap-2.5 px-4 pt-6 sm:pt-14">
         <Logo size={36} />
         <p className="text-xl font-medium">VYRO Studio</p>
       </header>

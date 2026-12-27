@@ -7,6 +7,7 @@ import './index.css';
 import { listenForInstall } from './components/settings/install.ts';
 import { startMedia } from './engine/playback.ts';
 import { startSession } from './storage/session.ts';
+import { keepUpToDate } from './update.ts';
 
 listenForInstall();
 
@@ -17,6 +18,7 @@ if (!root) throw new Error('Missing #root element');
 if (!document.documentElement.hasAttribute('data-too-old')) {
   // Restore first, so the saved project never flashes in after an empty one.
   void startSession().finally(() => {
+    keepUpToDate();
     startMedia();
     void startAccount().catch((error: unknown) => {
       console.error('Accounts could not start', error);

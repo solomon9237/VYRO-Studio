@@ -25,8 +25,10 @@ export const account = createStore<AccountState>({ status: 'checking', required:
 
 const KEY = 'vyro.session';
 const WAYS_KEY = 'vyro.login-ways';
+const CONFIG_KEY = 'vyro.account-config';
 const EARLY_MS = 60_000;
-const CONFIG_WAIT_MS = 5000;
+const WAIT_MS = 5000;
+const FIRST_WAIT_MS = 20_000;
 
 let api: ReturnType<typeof authApi> | null = null;
 let session: Session | null = null;
@@ -86,7 +88,7 @@ const gate = (requireLogin: boolean, ways: Ways): Pick<AccountState, 'ways' | 'r
   ({ ways, required: requireLogin && (ways.google || ways.instantEmail) });
 
 async function askWays(): Promise<Ways | null> {
-  const late = new Promise<null>((resolve) => setTimeout(resolve, CONFIG_WAIT_MS, null));
+  const late = new Promise<null>((resolve) => setTimeout(resolve, WAIT_MS, null));
   const ways = await Promise.race([connected().ways().catch(() => null), late]);
   try {
     if (ways) localStorage.setItem(WAYS_KEY, JSON.stringify(ways));
@@ -151,9 +153,34 @@ async function readLink(): Promise<boolean> {
   return true;
 }
 
+/** The settings from `account.json`, or the last ones seen if a poor connection keeps them from arriving. */
+async function readConfig(): Promise<unknown> {
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(CONFIG_KEY);
+  } catch {
+    // Storage can be blocked.
+  }
+  try {
+    const response = await fetch('./account.json', { cache: 'no-cache', signal: AbortSignal.timeout(saved ? WAIT_MS : FIRST_WAIT_MS) });
+    const value: unknown = response.ok ? await response.json() : null;
+    try {
+      localStorage.setItem(CONFIG_KEY, JSON.stringify(value));
+    } catch {
+      // Asked again next time.
+    }
+    return value;
+  } catch {
+    try {
+      return JSON.parse(saved ?? 'null') as unknown;
+    } catch {
+      return null;
+    }
+  }
+}
+
 export async function startAccount(): Promise<void> {
-  const response = await fetch('./account.json', { cache: 'no-cache', signal: AbortSignal.timeout(CONFIG_WAIT_MS) }).catch(() => null);
-  const config = response?.ok ? parseConfig(await response.json().catch(() => null)) : null;
+  const config = parseConfig(await readConfig());
   // Without a server nobody could log in, so the app stays open to everyone.
   if (!config) return account.set({ status: 'off' });
   api = authApi(config);
