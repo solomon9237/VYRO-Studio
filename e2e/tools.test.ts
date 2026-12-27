@@ -80,3 +80,12 @@ test('a voice recording becomes a clip', async ({ page }) => {
   await page.getByRole('button', { name: 'Use in a new project' }).click();
   await expect(page.getByRole('button', { name: /^Audio clip: Voice/ })).toBeVisible();
 });
+
+test('home opens with the portrait above the two main buttons', async ({ page }) => {
+  const portrait = page.getByRole('img', { name: 'Alexander, who made VYRO Studio' });
+  await expect(portrait).toBeVisible();
+  expect(await portrait.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  // The portrait must never catch taps meant for the buttons in front of it.
+  await page.getByLabel('Edit photo').click({ trial: true });
+  await page.getByLabel('New video').click({ trial: true });
+});

@@ -53,13 +53,14 @@ export function App() {
   const editing = useStore(ui, (state) => state.view === 'editor');
   const locked = required && status === 'out';
   const light = locked || !editing;
+  const sky = useStore(ui, (state) => state.homeTab === 'edit') && !locked && !editing;
   useLayoutEffect(() => {
     const page = document.documentElement;
     page.classList.toggle('light', light);
     page.style.background = light ? '#ffffff' : '#1a1a1a';
     // Colours the phone's status bar to match.
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#ffffff' : '#1a1a1a');
-  }, [light]);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', sky ? '#070d27' : light ? '#ffffff' : '#1a1a1a');
+  }, [light, sky]);
   // Too short to need a message. Showing the app first would flash it to people who must log in.
   if (status === 'checking') return <div className="h-dvh bg-stage" />;
   return locked ? <LoginGate /> : <Studio />;

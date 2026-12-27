@@ -25,7 +25,8 @@ export function HomeScreen() {
   const problem = useStore(ui, (state) => state.problem);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-stage">
-      <header className="mx-auto flex w-full max-w-3xl shrink-0 items-center gap-2.5 px-4 pt-4 pb-3">
+      {/* On a phone the Edit tab opens with a picture that reaches the top and holds the name. */}
+      <header className={`${tab === 'edit' ? 'max-md:hidden' : ''} mx-auto flex w-full max-w-3xl shrink-0 items-center gap-2.5 px-4 pt-4 pb-3`}>
         <Logo size={32} />
         <p className="text-lg font-medium">VYRO Studio</p>
       </header>

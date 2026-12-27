@@ -6,6 +6,7 @@ import { openProject } from '../../storage/session.ts';
 import { ui } from '../../store/ui.ts';
 import { ACCEPT_ALL, FilePicker } from '../panels/ImportButton.tsx';
 import { Cover } from '../projects/Cover.tsx';
+import { Hero } from './Hero.tsx';
 import { startWith } from './start.ts';
 import { ToolTile } from './ToolTile.tsx';
 import { HOME_GRID } from './tools.ts';
@@ -23,20 +24,22 @@ export function EditTab() {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-[8fr_5fr] gap-3">
+      <Hero>
+      <div className="grid grid-cols-[8fr_5fr] gap-3 md:pb-6">
         <FilePicker accept={ACCEPT_ALL} multiple label="New video" onFiles={(files) => run(() => startWith(files))} className={`${CARD} bg-gold text-stage hover:bg-glow active:bg-glow`}>
           {/* The V of the logo, much larger than the card. */}
           <svg aria-hidden viewBox="190 230 645 564" className="absolute -top-8 -right-16 h-[180%] opacity-15">
             <path fill="currentColor" fillRule="evenodd" d="M205 245H331L556 635 772 261 757 245H819L512 778ZM261 278H312L537 668 512 712ZM382 245H443L428 261 512 405 604 245H730L556 548ZM531 437 623 278H673L556 482Z" />
           </svg>
           <span className="relative grid size-10 place-items-center rounded-xl bg-stage text-gold"><Plus size={22} aria-hidden /></span>
-          <span className="relative text-lg font-medium">New video</span>
+          <span className="relative text-lg leading-tight font-medium">New video</span>
         </FilePicker>
-        <FilePicker accept="image/*" label="Edit photo" onFiles={(files) => run(() => startWith(files, 'photo'))} className={`${CARD} bg-raised hover:bg-hover active:bg-hover`}>
+        <FilePicker accept="image/*" label="Edit photo" onFiles={(files) => run(() => startWith(files, 'photo'))} className={`${CARD} bg-raised text-ink hover:bg-hover active:bg-hover`}>
           <span className="grid size-10 place-items-center rounded-xl bg-gold text-stage"><ImagePlus size={20} aria-hidden /></span>
-          <span className="text-lg font-medium">Edit photo</span>
+          <span className="text-lg leading-tight font-medium">Edit photo</span>
         </FilePicker>
       </div>
+      </Hero>
 
       {saved.length > 0 && (
         <section aria-label="Recent projects" className="-mx-4 flex items-stretch gap-2.5 overflow-x-auto px-4 scrollbar-none">
