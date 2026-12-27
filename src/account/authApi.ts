@@ -4,6 +4,15 @@ export interface User {
   id: string;
   email: string;
   name: string;
+  /** False for someone who only ever logs in with Google. */
+  hasPassword: boolean;
+}
+
+/** Which ways of logging in are switched on in Supabase. */
+export interface Ways {
+  google: boolean;
+  /** New accounts work at once, without a link in an email. */
+  instantEmail: boolean;
 }
 
 export interface Session {
@@ -38,6 +47,7 @@ const MESSAGES: Record<string, string> = {
   over_request_rate_limit: 'Too many tries. Wait a few minutes, then try again.',
   signup_disabled: 'New accounts are closed at the moment.',
   email_provider_disabled: 'Logging in with email is turned off at the moment.',
+  access_denied: 'Logging in with Google was cancelled. Try again when you are ready.',
   otp_expired: 'That link has expired or was already used. Ask for a new one.',
 };
 
@@ -46,7 +56,8 @@ export const messageFor = (code: string): string => MESSAGES[code] ?? 'That did 
 interface RawUser {
   id: string;
   email?: string;
-  user_metadata?: { name?: unknown };
+  user_metadata?: { name?: unknown; full_name?: unknown };
+  app_metadata?: { providers?: unknown };
 }
 
 interface RawSession {
@@ -56,7 +67,10 @@ interface RawSession {
   user: RawUser;
 }
 
-const toUser = ({ id, email = '', user_metadata: data }: RawUser): User => ({ id, email, name: typeof data?.name === 'string' ? data.name : '' });
+function toUser({ id, email = '', user_metadata: data, app_metadata: app }: RawUser): User {
+  const name = [data?.name, data?.full_name].find((value) => typeof value === 'string' && value !== '');
+  return { id, email, name: String(name ?? ''), hasPassword: !Array.isArray(app?.providers) || app.providers.includes('email') };
+}
 
 const toSession = (raw: RawSession): Session => ({
   accessToken: raw.access_token,
@@ -89,6 +103,13 @@ export function authApi({ url, key }: AccountConfig) {
   const home = () => `redirect_to=${encodeURIComponent(location.origin + location.pathname)}`;
 
   return {
+    /** Open to anyone, as it only says which buttons to show. */
+    ways: async (): Promise<Ways> => {
+      const { external, mailer_autoconfirm: instant } = await send<{ external?: { google?: boolean }; mailer_autoconfirm?: boolean }>('GET', 'settings');
+      return { google: external?.google === true, instantEmail: instant === true };
+    },
+    /** Google's own page asks for the password. It comes back here with the login after the # in the address. */
+    googleAddress: (): string => `${url}/auth/v1/authorize?provider=google&${home()}`,
     logIn: async (email: string, password: string): Promise<Session> =>
       toSession(await send('POST', 'token?grant_type=password', { email, password })),
     /** Null when the email has to be confirmed before logging in. */

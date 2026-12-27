@@ -58,10 +58,10 @@ export function TrustPage() {
       </Part>
       <Part title="What is kept, and where">
         <p>Projects, their files, your settings and the speech model are kept in this browser. You can delete projects in the Library and the rest under Clear cache. Clearing this site’s data in your browser removes everything.</p>
-        <p>If accounts are switched on and you create one, your name, email address and password are kept by <Outside href="https://supabase.com/privacy">Supabase</Outside>, the service that handles logging in. Your videos are not part of your account.</p>
+        <p>If accounts are switched on and you create one, your name, email address and password are kept by <Outside href="https://supabase.com/privacy">Supabase</Outside>, the service that handles logging in. If you log in with Google, Google tells Supabase your name, email address and profile picture address, and VYRO Studio never sees your Google password. Your videos are not part of your account.</p>
       </Part>
       <Part title="What the app connects to">
-        <p>GitHub, which hosts this app. Hugging Face and jsDelivr, only when you first use Auto captions, to download the speech model and its engine. Supabase, only for accounts. Like any website, each can see your internet address when it is contacted.</p>
+        <p>GitHub, which hosts this app. Hugging Face and jsDelivr, only when you first use Auto captions, to download the speech model and its engine. Supabase, for accounts, and Google if you log in with it. Like any website, each can see your internet address when it is contacted.</p>
       </Part>
       <Part title="Camera and microphone">
         <p>These are used only when you choose to film or record, and your browser asks you first.</p>

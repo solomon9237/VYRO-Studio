@@ -41,7 +41,7 @@ Accounts use [Supabase](https://supabase.com). Until `public/account.json` is fi
 }
 ```
 
-With `requireLogin` on, only the login screen is shown until someone logs in. Set it to `false` to make logging in optional. People who are already logged in can keep working if Supabase cannot be reached. The check runs in the browser, so it decides what is shown and is not a lock on the code itself.
+With `requireLogin` on, only the login screen is shown until someone logs in. Set it to `false` to make logging in optional. The app asks Supabase which ways of logging in are on, shows the Google button when Google is, and only demands a login while Google or instant email accounts are on, so that nobody is locked out by an unfinished setup. People who are already logged in can keep working if Supabase cannot be reached. The check runs in the browser, so it decides what is shown and is not a lock on the code itself.
 
 The first two values are safe to publish. Never put a `sb_secret_` or `service_role` key there. In Supabase, under Authentication, URL Configuration, set the Site URL to the address of the app, so that links in emails lead back to it. Supabase's built-in email only reaches members of your own team, so either turn off "Confirm email" or connect an email service (custom SMTP).
 

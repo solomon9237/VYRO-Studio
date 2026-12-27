@@ -1,7 +1,7 @@
 import { CircleUserRound, Eye, EyeOff, LogOut } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { account, createAccount, logIn, logOut, resendConfirmation, sendReset, setPassword } from '../../account/account.ts';
+import { account, createAccount, logIn, logInWithGoogle, logOut, resendConfirmation, sendReset, setPassword } from '../../account/account.ts';
 import { AuthError } from '../../account/authApi.ts';
 import { useStore } from '../../store/createStore.ts';
 import { Button, IconButton } from '../ui/controls.tsx';
@@ -11,7 +11,7 @@ import { Tooltip } from '../ui/Tooltip.tsx';
 const MIN_PASSWORD = 8;
 const INPUT = 'h-12 w-full rounded-lg border border-line bg-panel px-3.5 focus:border-gold';
 
-type Mode = 'login' | 'create' | 'forgot' | 'sent-confirm' | 'sent-reset';
+type Mode = 'choose' | 'login' | 'create' | 'forgot' | 'sent-confirm' | 'sent-reset';
 
 function Field({ label, ...input }: { label: string; value: string; onChange: (value: string) => void; type?: string; autoComplete: string; maxLength?: number }) {
   return (
@@ -78,7 +78,16 @@ function Form({ title, intro, action, busyAction, busy, error, onSubmit, childre
 }
 
 function LoggedOut() {
-  const [mode, setMode] = useState<Mode>('login');
+  const google = useStore(account, (state) => state.ways.google);
+  const [chosen, setMode] = useState<Mode>('choose');
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    // Coming back from Google with the back button can bring this page back exactly as it was left.
+    const onShow = () => setLeaving(false);
+    addEventListener('pageshow', onShow);
+    return () => removeEventListener('pageshow', onShow);
+  }, []);
+  const mode = chosen === 'choose' && !google ? 'login' : chosen;
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPasswordText] = useState('');
@@ -90,6 +99,18 @@ function LoggedOut() {
   };
   const emailField = <Field label="Email" type="email" autoComplete="email" value={email} onChange={setEmail} />;
 
+  if (mode === 'choose') {
+    return (
+      <div className="space-y-4">
+        <div>
+          <h1 className="text-2xl font-medium">Welcome to VYRO Studio</h1>
+          <p className="mt-1.5 text-dim">Log in to start editing. It is free.</p>
+        </div>
+        <button type="button" disabled={leaving} onClick={() => { setLeaving(true); logInWithGoogle(); }} className="h-13 w-full rounded-lg bg-gold text-base font-medium text-stage hover:bg-glow disabled:opacity-60">{leaving ? 'Opening Google…' : 'Continue with Google'}</button>
+        <p className="text-center text-sm"><TextButton onClick={() => go('login')}>Use email instead</TextButton></p>
+      </div>
+    );
+  }
   if (mode === 'sent-confirm' || mode === 'sent-reset') {
     return (
       <div className="space-y-4">
@@ -132,7 +153,7 @@ function LoggedOut() {
         </>
       )}
       onSubmit={() => void run(() => logIn(email, password))}
-      footer={<p className="text-center text-sm text-dim">New to VYRO Studio? <TextButton onClick={() => go('create')}>Create an account</TextButton></p>}
+      footer={<p className="text-center text-sm text-dim">New to VYRO Studio? <TextButton onClick={() => go('create')}>Create an account</TextButton>{google && <span className="block"><TextButton onClick={() => go('choose')}>Continue with Google</TextButton></span>}</p>}
     >
       {emailField}
       <PasswordField label="Password" isNew={false} value={password} onChange={setPasswordText} />
@@ -151,7 +172,7 @@ function NewPassword({ onDone, onCancel }: { onDone: () => void; onCancel?: () =
   );
 }
 
-function LoggedIn({ name, email }: { name: string; email: string }) {
+function LoggedIn({ name, email, hasPassword }: { name: string; email: string; hasPassword: boolean }) {
   const [changing, setChanging] = useState(false);
   if (changing) return <NewPassword onDone={() => setChanging(false)} onCancel={() => setChanging(false)} />;
   return (
@@ -164,7 +185,7 @@ function LoggedIn({ name, email }: { name: string; email: string }) {
         </div>
       </div>
       <div className="grid gap-2">
-        <Button onClick={() => setChanging(true)}>Change password</Button>
+        {hasPassword && <Button onClick={() => setChanging(true)}>Change password</Button>}
         <Button danger onClick={() => void logOut()}><LogOut size={17} aria-hidden />Log out</Button>
       </div>
     </div>
@@ -176,11 +197,11 @@ export function AccountScreen() {
   return (
     <div className="mx-auto max-w-sm pt-4">
       {notice && <p role="status" className="mb-5 rounded-lg bg-raised px-3.5 py-3 text-sm">{notice}</p>}
-      {recovering ? <NewPassword onDone={() => undefined} /> : user ? <LoggedIn name={user.name} email={user.email} /> : <LoggedOut />}
+      {recovering ? <NewPassword onDone={() => undefined} /> : user ? <LoggedIn name={user.name} email={user.email} hasPassword={user.hasPassword !== false} /> : <LoggedOut />}
       <p className="mt-8 border-t border-line pt-4 text-sm leading-relaxed text-dim">
         {user
           ? 'Your projects and videos stay in this browser. They are not uploaded, so they will not appear on another device, and logging out does not remove them from this one.'
-          : required ? 'Your videos stay on this device. Only your name, email and password are kept with your account.' : 'You can edit and export without an account. Your videos stay on this device either way.'}
+          : required ? 'Your videos stay on this device. Only your name, email and login are kept with your account.' : 'You can edit and export without an account. Your videos stay on this device either way.'}
       </p>
     </div>
   );

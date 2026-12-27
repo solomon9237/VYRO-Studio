@@ -6,7 +6,7 @@ const SERVER = 'https://accounts.test';
 const PASSWORD = 'correct-horse';
 
 /** Stands in for Supabase, answering as its documentation describes. */
-async function pretendServer(page: Page, { confirmEmails = false, requireLogin = false } = {}) {
+async function pretendServer(page: Page, { confirmEmails = false, requireLogin = false, google = false } = {}) {
   const users = new Map<string, { password: string; name: string }>();
   let current = '';
   const seen: string[] = [];
@@ -18,6 +18,13 @@ async function pretendServer(page: Page, { confirmEmails = false, requireLogin =
     const body = (request.postDataJSON() ?? {}) as { email?: string; password?: string; data?: { name: string }; refresh_token?: string };
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (path === 'settings') return route.fulfill({ json: { external: { google, email: true }, mailer_autoconfirm: !confirmEmails }, headers });
+    if (path === 'authorize') {
+      const back = searchParams.get('redirect_to')!;
+      current = 'google@example.com';
+      users.set(current, { password: '', name: 'Grace Bello' });
+      return route.fulfill({ status: 302, headers: { location: `${back}#access_token=token&refresh_token=again&expires_in=3600&provider_token=x` } });
+    }
     seen.push(`${request.method()} ${path}`);
     const reply = (json: object, status = 200) => route.fulfill({ status, json, headers });
     const refuse = (error_code: string, status = 400) => reply({ code: status, error_code, msg: 'refused' }, status);
@@ -162,4 +169,34 @@ test('when logging in is required, nothing else can be reached without it', asyn
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.locator('form button[type=submit]').click();
   await expect(page.getByRole('button', { name: 'Text clip: Add a title' })).toBeVisible();
+});
+
+test('Google is the first thing shown, and leads into the app', async ({ page }) => {
+  await pretendServer(page, { requireLogin: true, google: true, confirmEmails: true });
+  await page.goto('./');
+  await expect(page.getByRole('heading', { name: 'Welcome to VYRO Studio' })).toBeVisible();
+  await expect(page.getByText('New video')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Use email instead' }).click();
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  await page.getByRole('button', { name: 'Continue with Google' }).click();
+  await expect(page.getByText('New video').first()).toBeVisible();
+  expect(page.url()).not.toContain('token');
+  await tab(page, 'Me').click();
+  await expect(page.getByRole('heading', { name: 'Grace Bello' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('New video').first()).toBeVisible();
+});
+
+test('cancelling at Google is explained', async ({ page }) => {
+  await pretendServer(page, { requireLogin: true, google: true });
+  await page.goto('./#error=access_denied&error_description=The+user+denied+access');
+  await expect(page.getByRole('status')).toContainText('cancelled');
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+});
+
+test('nobody is locked out while no way of logging in is ready', async ({ page }) => {
+  await pretendServer(page, { requireLogin: true, google: false, confirmEmails: true });
+  await page.goto('./');
+  await expect(page.getByText('New video').first()).toBeVisible();
 });

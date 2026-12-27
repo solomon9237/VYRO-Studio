@@ -2,7 +2,7 @@ import { createStore } from '../store/createStore.ts';
 import { preferences } from '../store/preferences.ts';
 import { ui } from '../store/ui.ts';
 import { authApi, AuthError, messageFor } from './authApi.ts';
-import type { Session, User } from './authApi.ts';
+import type { Session, User, Ways } from './authApi.ts';
 import { parseConfig } from './config.ts';
 
 interface AccountState {
@@ -10,6 +10,7 @@ interface AccountState {
   status: 'checking' | 'off' | 'out' | 'in';
   /** The app cannot be used without logging in. */
   required: boolean;
+  ways: Ways;
   user: User | null;
   /** The user came from a password reset email and must choose a new one. */
   recovering: boolean;
@@ -17,9 +18,11 @@ interface AccountState {
   notice: string;
 }
 
-export const account = createStore<AccountState>({ status: 'checking', required: false, user: null, recovering: false, notice: '' });
+const UNKNOWN: Ways = { google: false, instantEmail: false };
+export const account = createStore<AccountState>({ status: 'checking', required: false, ways: UNKNOWN, user: null, recovering: false, notice: '' });
 
 const KEY = 'vyro.session';
+const WAYS_KEY = 'vyro.login-ways';
 const EARLY_MS = 60_000;
 const CONFIG_WAIT_MS = 5000;
 
@@ -66,6 +69,35 @@ async function token(): Promise<string> {
   return session.accessToken;
 }
 
+/** What Supabase said last time, so that a returning visitor does not wait for it. */
+function knownWays(): Ways | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(WAYS_KEY) ?? 'null') as Partial<Ways> | null;
+    return value ? { google: value.google === true, instantEmail: value.instantEmail === true } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Login is only demanded while there is a way for anyone to get through it. */
+const gate = (requireLogin: boolean, ways: Ways): Pick<AccountState, 'ways' | 'required'> =>
+  ({ ways, required: requireLogin && (ways.google || ways.instantEmail) });
+
+async function askWays(): Promise<Ways | null> {
+  const late = new Promise<null>((resolve) => setTimeout(resolve, CONFIG_WAIT_MS, null));
+  const ways = await Promise.race([connected().ways().catch(() => null), late]);
+  try {
+    if (ways) localStorage.setItem(WAYS_KEY, JSON.stringify(ways));
+  } catch {
+    // Asked again next time.
+  }
+  return ways;
+}
+
+export function logInWithGoogle(): void {
+  location.assign(connected().googleAddress());
+}
+
 export async function logIn(email: string, password: string): Promise<void> {
   use(await connected().logIn(email.trim(), password));
 }
@@ -101,16 +133,18 @@ async function readLink(): Promise<boolean> {
   if (!accessToken && !error) return false;
   // Kept out of the address bar and history, because it is as good as a password.
   history.replaceState(null, '', location.pathname + location.search);
-  ui.set({ view: 'home', homeTab: 'me' });
+  const type = params.get('type');
+  // Google sends no type. Its users carry on to the app, and people from an email see what it did.
+  if (type || !accessToken) ui.set({ view: 'home', homeTab: 'me' });
   if (!accessToken || !refreshToken) {
     account.set({ notice: messageFor(error ?? '') });
     return false;
   }
   const user = await connected().userOf(accessToken);
-  const recovering = params.get('type') === 'recovery';
+  const recovering = type === 'recovery';
   use(
     { accessToken, refreshToken, expiresAt: Date.now() + Number(params.get('expires_in') ?? 3600) * 1000, user },
-    { recovering, notice: recovering ? '' : 'Your email is confirmed and you are logged in.' },
+    { recovering, notice: type === 'signup' ? 'Your email is confirmed and you are logged in.' : '' },
   );
   return true;
 }
@@ -122,7 +156,15 @@ export async function startAccount(): Promise<void> {
   if (!config) return account.set({ status: 'off' });
   api = authApi(config);
   session = stored();
-  account.set({ status: session ? 'in' : 'out', required: config.requireLogin, user: session?.user ?? null });
+  const returning = location.hash.includes('access_token=');
+  const known = knownWays();
+  const answer = askWays();
+  account.set(gate(config.requireLogin, known ?? UNKNOWN));
+  if (session) account.set({ status: 'in', user: session.user });
+  else if (!known) account.set(gate(config.requireLogin, (await answer) ?? UNKNOWN));
+  void answer.then((ways) => ways && account.set(gate(config.requireLogin, ways)));
+  // Someone on the way back from Google is about to be logged in, so the login screen would only flash past.
+  if (!session && !returning) account.set({ status: 'out' });
 
   // Logging in or out in one tab does the same in the others.
   addEventListener('storage', (event) => {
@@ -136,6 +178,6 @@ export async function startAccount(): Promise<void> {
   } catch (error) {
     if (!(error instanceof AuthError)) throw error;
     // Without a connection the login is kept, and checked again next time.
-    if (error.rejected) use(null, { notice: 'You were logged out. Log in again to continue.' });
+    if (error.rejected || !session) use(null, { notice: returning ? error.message : 'You were logged out. Log in again to continue.' });
   }
 }
