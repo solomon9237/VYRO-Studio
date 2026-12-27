@@ -1,0 +1,41 @@
+import { expect } from 'playwright/test';
+import type { Page } from 'playwright/test';
+
+export const media = (name: string): string => `e2e/media/${name}`;
+
+/** Opens the app on a clean device and fails the test on any unexpected error. */
+export async function openApp(page: Page): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Skip' }).click();
+  return errors;
+}
+
+export const openTool = (page: Page, name: string): Promise<void> =>
+  page.getByRole('navigation', { name: 'Editing tools' }).getByRole('button', { name, exact: true }).click();
+
+export async function importFiles(page: Page, ...names: string[]): Promise<void> {
+  await page.getByRole('complementary', { name: 'Tool options' }).locator('input[type=file]').setInputFiles(names.map(media));
+}
+
+export const addToTimeline = (page: Page, name: string): Promise<void> =>
+  page.getByRole('button', { name: `Add ${name} to timeline` }).click();
+
+/** Red, green and blue at a point of the preview, from 0 to 1 across and down. */
+export function previewColor(page: Page, x = 0.5, y = 0.5): Promise<number[]> {
+  return page.getByRole('img', { name: 'Video preview' }).evaluate(
+    (canvas, [px, py]) => {
+      const { width, height } = canvas as HTMLCanvasElement;
+      const data = (canvas as HTMLCanvasElement).getContext('2d')!.getImageData(Math.floor(width * px), Math.floor(height * py), 1, 1).data;
+      return [data[0]!, data[1]!, data[2]!];
+    },
+    [x, y] as const,
+  );
+}
+
+export async function expectColor(page: Page, color: [number, number, number], x?: number, y?: number): Promise<void> {
+  await expect
+    .poll(async () => (await previewColor(page, x, y)).every((value, i) => Math.abs(value - color[i]!) < 45), { message: `preview should be ${color}` })
+    .toBe(true);
+}

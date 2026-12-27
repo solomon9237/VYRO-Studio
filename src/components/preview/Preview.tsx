@@ -22,17 +22,23 @@ function Stage() {
     return () => observer.disconnect();
   }, []);
 
+  const fit = Math.min(area.width / width, area.height / height) || 0;
+  // Pixels finer than the screen can show only cost time. Rounded up in steps, so that
+  // resizing the window does not remake the picture at every size on the way.
+  const needed = Math.ceil(fit * devicePixelRatio * 8) / 8;
+  const detail = Math.min(1, needed || 1) * quality;
+
   // Redraws only when the project or playhead changes, at most once per screen refresh.
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d', { alpha: false });
     if (!canvas || !ctx) return;
-    canvas.width = Math.round(width * quality);
-    canvas.height = Math.round(height * quality);
+    canvas.width = Math.round(width * detail);
+    canvas.height = Math.round(height * detail);
     let request = 0;
     const draw = () => {
       request = 0;
-      drawFrame(ctx, getProject(), playback.get().tick, pictureFor, quality);
+      drawFrame(ctx, getProject(), playback.get().tick, pictureFor, detail);
     };
     const schedule = () => { request ||= requestAnimationFrame(draw); };
     draw();
@@ -51,9 +57,8 @@ function Stage() {
       stopEditor();
       stopPlayback();
     };
-  }, [width, height, quality]);
+  }, [width, height, detail]);
 
-  const fit = Math.min(area.width / width, area.height / height) || 0;
   return (
     <div ref={areaRef} className="relative min-h-0 flex-1 overflow-hidden">
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" style={{ width: width * fit, height: height * fit }}>

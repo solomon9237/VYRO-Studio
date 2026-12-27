@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
+import { ErrorScreen } from './components/ErrorScreen.tsx';
 import './index.css';
 import { startMedia } from './engine/playback.ts';
 import { startSession } from './storage/session.ts';
@@ -8,12 +9,19 @@ import { startSession } from './storage/session.ts';
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element');
 
-// Restore first, so the saved project never flashes in after an empty one.
-void startSession().finally(() => {
-  startMedia();
-  createRoot(root).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  );
-});
+// check-browser.js explains the problem instead.
+if (!document.documentElement.hasAttribute('data-too-old')) {
+  // Restore first, so the saved project never flashes in after an empty one.
+  void startSession().finally(() => {
+    startMedia();
+    // Clears the message from check-browser.js if loading was slow.
+    root.replaceChildren();
+    createRoot(root).render(
+      <StrictMode>
+        <ErrorScreen>
+          <App />
+        </ErrorScreen>
+      </StrictMode>,
+    );
+  });
+}
