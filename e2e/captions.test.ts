@@ -1,6 +1,6 @@
-import { expect, test } from 'playwright/test';
+import { expect } from 'playwright/test';
 import type { Page } from 'playwright/test';
-import { media } from './helpers.ts';
+import { media, test } from './helpers.ts';
 
 /** Answers like the real speech worker, without the download. */
 const STAND_IN = `

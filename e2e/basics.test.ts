@@ -1,5 +1,5 @@
-import { expect, test } from 'playwright/test';
-import { expectColor, importFiles, media, addToTimeline, openApp, openProjects, openTool, previewColor } from './helpers.ts';
+import { expect } from 'playwright/test';
+import { addToTimeline, expectColor, importFiles, media, openApp, openProjects, openTool, previewColor, test } from './helpers.ts';
 
 test('text can be added, edited, split, undone and kept after a refresh', async ({ page }) => {
   const errors = await openApp(page);

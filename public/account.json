@@ -1,5 +1,5 @@
 {
-  "supabaseUrl": "",
-  "supabaseKey": "",
-  "requireLogin": true
+  "supabaseUrl": "https://lvujdpttgjnbatynbkil.supabase.co",
+  "supabaseKey": "sb_publishable_jjMr0BKGv_NOWK0BK50OhQ_Sify2g_a",
+  "requireLogin": false
 }

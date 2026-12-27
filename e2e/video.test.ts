@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test } from 'playwright/test';
+import { expect } from 'playwright/test';
 import type { Page } from 'playwright/test';
-import { addToTimeline, expectColor, importFiles, openApp, previewColor } from './helpers.ts';
+import { addToTimeline, expectColor, importFiles, openApp, previewColor, test } from './helpers.ts';
 
 async function exportVideo(page: Page): Promise<string> {
   await page.getByRole('button', { name: 'Export', exact: true }).click();

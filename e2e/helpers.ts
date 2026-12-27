@@ -1,5 +1,13 @@
-import { expect } from 'playwright/test';
+import { expect, test as base } from 'playwright/test';
 import type { Page } from 'playwright/test';
+
+/** Every test runs without accounts unless it sets up its own, so the real login service is never touched. */
+export const test = base.extend({
+  context: async ({ context }, use) => {
+    await context.route('**/account.json', (route) => route.fulfill({ json: {} }));
+    await use(context);
+  },
+});
 
 export const media = (name: string): string => `e2e/media/${name}`;
 

@@ -1,6 +1,6 @@
-import { expect, test } from 'playwright/test';
+import { expect } from 'playwright/test';
 import type { CDPSession, Page } from 'playwright/test';
-import { media, openApp } from './helpers.ts';
+import { media, openApp, test } from './helpers.ts';
 
 type Point = [x: number, y: number];
 

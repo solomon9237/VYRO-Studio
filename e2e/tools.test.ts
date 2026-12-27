@@ -1,6 +1,6 @@
-import { expect, test } from 'playwright/test';
+import { expect } from 'playwright/test';
 import type { Page } from 'playwright/test';
-import { expectColor, media, previewColor } from './helpers.ts';
+import { expectColor, media, previewColor, test } from './helpers.ts';
 
 /** A picture with a green edge and a red middle. */
 async function greenScreen(page: Page): Promise<{ name: string; mimeType: string; buffer: Buffer }> {
