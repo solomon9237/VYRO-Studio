@@ -8,8 +8,12 @@ export async function openApp(page: Page): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('./');
-  await page.getByRole('button', { name: /^9:16/ }).click();
+  await page.getByRole('button', { name: 'Add text' }).click();
   await page.getByRole('button', { name: 'Skip' }).click();
+  // Phones open the text tools over the timeline. Computers show them at the side.
+  const close = page.getByRole('button', { name: 'Close', exact: true });
+  if (await close.count()) await close.click();
+  else await openTool(page, 'Media');
   return errors;
 }
 

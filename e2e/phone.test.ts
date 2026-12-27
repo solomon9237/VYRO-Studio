@@ -73,3 +73,14 @@ test('a video can be imported, trimmed, split and exported by touch', async ({ p
   await expect(page.getByRole('link', { name: 'Download video' })).toBeVisible({ timeout: 45_000 });
   expect(errors).toEqual([]);
 });
+
+test('the video shape is chosen under Canvas', async ({ page }) => {
+  await openApp(page);
+  await page.getByRole('navigation', { name: 'Editing tools' }).getByRole('button', { name: 'Canvas' }).tap();
+  const preview = page.getByRole('img', { name: 'Video preview' });
+  const shape = async () => { const box = (await preview.boundingBox())!; return box.width / box.height; };
+  for (const [name, ratio] of [['16:9', 16 / 9], ['1:1', 1], ['4:5', 4 / 5], ['9:16', 9 / 16]] as const) {
+    await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^${name}`) }).tap();
+    await expect.poll(shape).toBeCloseTo(ratio, 1);
+  }
+});

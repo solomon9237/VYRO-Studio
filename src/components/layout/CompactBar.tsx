@@ -1,4 +1,4 @@
-import { ArrowUpDown, Check, ChevronLeft, Copy, Crop, Film, Gauge, Layers, Move, PaintBucket, Proportions, Scissors, Settings2, SlidersHorizontal, SquarePen, Trash2, Type, Volume2, WandSparkles } from 'lucide-react';
+import { ArrowUpDown, Check, ChevronLeft, Copy, Crop, Film, Gauge, Layers, Move, Proportions, Scissors, Settings2, SlidersHorizontal, SquarePen, Trash2, Type, Volume2, WandSparkles } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -55,10 +55,10 @@ function pickPicture(): void {
 function ProjectTools() {
   const hasPicture = useStore(editor, (state) => selectProject(state).clips.some(isPicture));
   const needsPicture = !hasPicture && 'Add a video or image first';
-  const toCanvas = () => actions.select(null);
   return (
     <>
       <BarButton icon={Scissors} label="Edit" onClick={pickPicture} disabledReason={needsPicture} />
+      <FocusButton icon={Proportions} label="Canvas" sections={['Format', 'Background', 'Frame rate']} before={() => actions.select(null)} />
       <PanelButton id="audio" />
       <PanelButton id="text" />
       <PanelButton id="effects" before={pickPicture} disabledReason={needsPicture} />
@@ -70,8 +70,6 @@ function ProjectTools() {
       <PanelButton id="filters" before={pickPicture} disabledReason={needsPicture} />
       <BarButton icon={SlidersHorizontal} label="Adjust" disabledReason={needsPicture} onClick={() => { pickPicture(); openProperties({ title: 'Adjust', sections: ['Colour'] }); }} />
       <PanelButton id="stickers" />
-      <FocusButton icon={Proportions} label="Aspect ratio" sections={['Format', 'Frame rate']} before={toCanvas} />
-      <FocusButton icon={PaintBucket} label="Background" sections={['Background']} before={toCanvas} />
       <PanelButton id="media" />
     </>
   );
@@ -151,7 +149,7 @@ export function CompactSheet() {
   const onTrack = useStore(editor, (state) => selectedTrackId(state) !== null);
   const clipId = useStore(editor, selectedClipId);
   // A tool for one clip has nothing to show once that clip is gone.
-  const orphaned = sheet === 'properties' && focus !== null && !clipId && !focus.sections.some((section) => ['Format', 'Background'].includes(section));
+  const orphaned = sheet === 'properties' && focus !== null && !clipId && !focus.sections.includes('Format');
   useEffect(() => {
     if (orphaned) ui.set({ sheet: null });
   }, [orphaned]);

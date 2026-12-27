@@ -1,7 +1,6 @@
 import { Captions, ChevronRight, Crop, Gauge, Images, Palette, Plus, Type } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { ASPECTS } from '../../core/project.ts';
 import { isPicture } from '../../core/source.ts';
 import { seek } from '../../engine/playback.ts';
 import { listProjects } from '../../storage/projectDb.ts';
@@ -28,10 +27,10 @@ const QUICK_STARTS: QuickStart[] = [
   { icon: Palette, label: 'Filters', accept: 'video/*,image/*,.mov', open: () => openPanel('filters') },
   { icon: Gauge, label: 'Change speed', accept: 'video/*,.mov', open: () => openProperties({ title: 'Speed', sections: ['Speed'] }) },
   { icon: Crop, label: 'Crop', accept: 'video/*,image/*,.mov', open: () => openProperties({ title: 'Crop', sections: ['Crop'] }) },
-  { icon: Type, label: 'Add text', accept: 'video/*,image/*,.mov', open: () => openPanel('text') },
 ];
 
 const RECENT = 4;
+const TILE = 'relative flex flex-col items-center gap-2.5 rounded-xl py-4 text-center text-sm text-ink/90 transition-colors hover:bg-raised active:bg-raised';
 
 export function CreateScreen() {
   const [saved, setSaved] = useState<SavedProject[]>([]);
@@ -103,26 +102,16 @@ export function CreateScreen() {
 
       <section aria-label="Start with a tool" className="grid grid-cols-3 gap-y-2 sm:grid-cols-6">
         {QUICK_STARTS.map(({ icon: Icon, label, accept, multiple, open }) => (
-          <FilePicker key={label} accept={accept} multiple={multiple} label={label} onFiles={(files) => start(files, open)} className="relative flex flex-col items-center gap-2.5 rounded-xl py-4 text-center text-sm text-ink/90 transition-colors hover:bg-raised active:bg-raised">
+          <FilePicker key={label} accept={accept} multiple={multiple} label={label} onFiles={(files) => start(files, open)} className={TILE}>
             <Icon size={27} strokeWidth={1.75} aria-hidden />
             {label}
           </FilePicker>
         ))}
-      </section>
-
-      <section>
-        <h2 className="mb-3 font-medium">Start empty</h2>
-        <div className="grid grid-cols-4 gap-2">
-          {ASPECTS.map(({ id, label, use, width, height }) => (
-            <button key={id} type="button" disabled={busy} onClick={() => void run(() => startProject({ aspect: id, width, height }))} className="flex flex-col items-center gap-2 rounded-xl bg-raised px-1 py-3 text-center text-sm transition-colors hover:bg-hover disabled:opacity-50">
-              <span aria-hidden className="grid h-8 place-items-center">
-                <span className="block rounded-[3px] border-2 border-gold" style={{ width: (width / Math.max(width, height)) * 30, height: (height / Math.max(width, height)) * 30 }} />
-              </span>
-              {label}
-              <span className="text-xs text-dim max-sm:hidden">{use}</span>
-            </button>
-          ))}
-        </div>
+        {/* Text needs no files, so this is also how to start with an empty canvas. */}
+        <button type="button" disabled={busy} onClick={() => void run(async () => { await startProject(); openPanel('text'); })} className={TILE}>
+          <Type size={27} strokeWidth={1.75} aria-hidden />
+          Add text
+        </button>
       </section>
     </div>
   );

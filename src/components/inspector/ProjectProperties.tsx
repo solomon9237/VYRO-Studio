@@ -12,14 +12,14 @@ export function ProjectProperties() {
   return (
     <>
       <Section title="Format">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 max-lg:grid-cols-4">
           {ASPECTS.map(({ id, label, use, width, height }) => (
             <button key={id} type="button" aria-pressed={canvas.aspect === id} onClick={() => actions.setCanvas({ aspect: id, width, height })} className={`flex flex-col items-center gap-1 rounded-md px-1 py-2.5 text-center text-xs transition-colors ${canvas.aspect === id ? 'bg-hover text-gold' : 'bg-raised text-dim hover:text-ink'}`}>
               <span className="grid h-7 place-items-center" aria-hidden>
                 <span className="block rounded-[2px] border-2 border-current" style={{ width: (width / Math.max(width, height)) * 26, height: (height / Math.max(width, height)) * 26 }} />
               </span>
               <span className="text-sm font-medium">{label}</span>
-              {use}
+              <span className="max-sm:hidden">{use}</span>
             </button>
           ))}
         </div>
