@@ -8,6 +8,7 @@ import { actions } from '../../store/editor.ts';
 import { library } from '../../store/library.ts';
 import type { FilterId } from '../../types/project.ts';
 import { Slider } from '../ui/controls.tsx';
+import { LooksWarning } from './LooksWarning.tsx';
 import { usePicture } from './usePicture.ts';
 
 /** The clip's own picture with the filter on it, made by the same code that draws the video. */
@@ -41,6 +42,7 @@ export function FiltersPanel() {
   const { filter } = clip;
   return (
     <div className="space-y-3">
+      <LooksWarning />
       <div className="grid grid-cols-2 gap-2 max-lg:grid-cols-3">
         {(Object.keys(FILTERS) as FilterId[]).map((id) => (
           <button key={id} type="button" disabled={locked} aria-pressed={filter.id === id} onClick={() => actions.updateClip(clip.id, { filter: { ...filter, id } })} className={`rounded-md pb-1 text-center text-xs disabled:opacity-50 ${filter.id === id ? 'text-gold ring-2 ring-gold' : 'text-dim hover:text-ink'}`}>

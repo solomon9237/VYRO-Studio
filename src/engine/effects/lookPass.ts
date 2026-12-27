@@ -170,6 +170,12 @@ const MAX_BLUR = 0.12;
 /** Wide blurs are worked out on a smaller picture, where they cost no more than narrow ones. */
 const BLUR_STEPS = 12;
 
+/** False on the few devices without WebGL, where filters and effects cannot be drawn. */
+export function canApplyLooks(): boolean {
+  pass ??= createPass();
+  return pass !== null;
+}
+
 export const isPlain = ({ color, filter, effects }: Look): boolean =>
   !color.brightness && !color.contrast && !color.saturation && (filter.id === 'none' || filter.strength === 0) &&
   !effects.blur && !effects.sharpen && !effects.vignette;

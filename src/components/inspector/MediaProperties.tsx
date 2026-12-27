@@ -10,6 +10,7 @@ import { actions, editor, selectProject } from '../../store/editor.ts';
 import { library } from '../../store/library.ts';
 import { ui } from '../../store/ui.ts';
 import type { ColorAdjust, Crop, ImageClip, MediaAsset, MediaClip, VideoClip } from '../../types/project.ts';
+import { LooksWarning } from '../panels/LooksWarning.tsx';
 import { Button, Fold, NumberField, Row, Section, Segmented, Slider, Toggle } from '../ui/controls.tsx';
 import { transformAt } from '../../core/visual.ts';
 import { AnimationFold, LockedNote, PositionSection, TimingSection } from './ClipSections.tsx';
@@ -60,6 +61,7 @@ const COLORS: [keyof ColorAdjust, string][] = [['brightness', 'Brightness'], ['c
 function ColorFold({ clip, locked }: { clip: VideoClip | ImageClip; locked: boolean }) {
   return (
     <Fold title="Colour">
+      <LooksWarning />
       {COLORS.map(([key, label]) => (
         <Slider key={key} label={label} value={clip.color[key]} min={-100} max={100} disabled={locked} onCommit={(value) => actions.updateClip(clip.id, { color: { ...clip.color, [key]: value } }, `${clip.id}.${key}`)} />
       ))}

@@ -2,6 +2,8 @@ import type { BackupFile } from '../core/backup.ts';
 import { parseProject } from '../core/project.ts';
 import type { Project } from '../types/project.ts';
 import { finished, openDb, settle } from './db.ts';
+import { asFile, storeFiles } from './storedFile.ts';
+import type { Stored } from './storedFile.ts';
 
 /** One entry on the projects screen. */
 export interface SavedProject {
@@ -20,9 +22,11 @@ export async function saveProject(project: Project): Promise<void> {
 }
 
 export async function saveCover(id: string, cover: Blob): Promise<void> {
-  const transaction = (await openDb()).transaction('covers', 'readwrite');
-  transaction.objectStore('covers').put(cover, id);
-  await finished(transaction);
+  await storeFiles([{ file: cover, thumbnail: null }], async ([stored]) => {
+    const transaction = (await openDb()).transaction('covers', 'readwrite');
+    transaction.objectStore('covers').put(stored?.file, id);
+    await finished(transaction);
+  });
 }
 
 /** Newest first. */
@@ -30,14 +34,14 @@ export async function listProjects(): Promise<SavedProject[]> {
   const transaction = (await openDb()).transaction(['projects', 'covers']);
   const covers = transaction.objectStore('covers');
   const saved = await settle<Record<string, unknown>[]>(transaction.objectStore('projects').getAll());
-  const pictures = await Promise.all(saved.map((entry) => settle<Blob | undefined>(covers.get(String(entry.id)))));
+  const pictures = await Promise.all(saved.map((entry) => settle<Stored | undefined>(covers.get(String(entry.id)))));
   return saved
     .map((entry, i) => ({
       id: String(entry.id),
       name: typeof entry.name === 'string' ? entry.name : 'Unknown project',
       updatedAt: typeof entry.updatedAt === 'number' ? entry.updatedAt : 0,
       project: parseProject(entry),
-      cover: pictures[i] ?? null,
+      cover: pictures[i] ? asFile(pictures[i]) : null,
     }))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
@@ -50,7 +54,7 @@ export async function loadProject(id: string): Promise<Project | null> {
 /** Copies a project. Both use the same stored files, so a copy takes almost no space. */
 export async function copyProject(id: string, copy: Project): Promise<void> {
   const transaction = (await openDb()).transaction(['projects', 'covers'], 'readwrite');
-  const cover = await settle<Blob | undefined>(transaction.objectStore('covers').get(id));
+  const cover = await settle<Stored | undefined>(transaction.objectStore('covers').get(id));
   transaction.objectStore('projects').put(copy);
   if (cover) transaction.objectStore('covers').put(cover, copy.id);
   await finished(transaction);
@@ -78,8 +82,10 @@ export async function deleteProject(id: string): Promise<void> {
 
 /** Stores a restored project with all its files, or nothing at all if they do not fit. */
 export async function addRestored(project: Project, files: BackupFile[]): Promise<void> {
-  const transaction = (await openDb()).transaction(['projects', 'media'], 'readwrite');
-  for (const file of files) transaction.objectStore('media').put({ ...file, addedAt: Date.now() });
-  transaction.objectStore('projects').put(project);
-  await finished(transaction);
+  await storeFiles(files, async (stored) => {
+    const transaction = (await openDb()).transaction(['projects', 'media'], 'readwrite');
+    for (const file of stored) transaction.objectStore('media').put({ ...file, addedAt: Date.now() });
+    transaction.objectStore('projects').put(project);
+    await finished(transaction);
+  });
 }

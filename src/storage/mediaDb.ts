@@ -1,4 +1,6 @@
 import { finished, openDb, settle } from './db.ts';
+import { asFile, storeFiles } from './storedFile.ts';
+import type { Stored } from './storedFile.ts';
 
 export interface MediaRecord {
   id: string;
@@ -7,18 +9,24 @@ export interface MediaRecord {
   addedAt: number;
 }
 
+type StoredRecord = Omit<MediaRecord, 'file' | 'thumbnail'> & { file: Stored; thumbnail: Stored | null };
+
 const DAY_MS = 86_400_000;
 
 export async function saveMedia(record: MediaRecord): Promise<void> {
-  const transaction = (await openDb()).transaction('media', 'readwrite');
-  transaction.objectStore('media').put(record);
-  await finished(transaction);
+  await storeFiles([record], async ([stored]) => {
+    const transaction = (await openDb()).transaction('media', 'readwrite');
+    transaction.objectStore('media').put(stored);
+    await finished(transaction);
+  });
 }
 
 export async function loadMedia(ids: string[]): Promise<MediaRecord[]> {
   const store = (await openDb()).transaction('media').objectStore('media');
-  const records = await Promise.all(ids.map((id) => settle<MediaRecord | undefined>(store.get(id))));
-  return records.filter((record) => record !== undefined);
+  const records = await Promise.all(ids.map((id) => settle<StoredRecord | undefined>(store.get(id))));
+  return records
+    .filter((record) => record !== undefined)
+    .map((record) => ({ ...record, file: asFile(record.file), thumbnail: record.thumbnail && asFile(record.thumbnail) }));
 }
 
 export async function saveWaveform(id: string, peaks: Uint8Array): Promise<void> {
