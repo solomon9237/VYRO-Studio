@@ -23,7 +23,9 @@ async function pretendServer(page: Page, { confirmEmails = false, requireLogin =
       const back = searchParams.get('redirect_to')!;
       current = 'google@example.com';
       users.set(current, { password: '', name: 'Grace Bello' });
-      return route.fulfill({ status: 302, headers: { location: `${back}#access_token=token&refresh_token=again&expires_in=3600&provider_token=x` } });
+const address = `${back}#access_token=token&refresh_token=again&expires_in=3600&provider_token=x`;
+      // A page that moves on by itself, because Safari's engine does not take a made-up redirect.
+      return route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(address)})</script>` });
     }
     seen.push(`${request.method()} ${path}`);
     const reply = (json: object, status = 200) => route.fulfill({ status, json, headers });
