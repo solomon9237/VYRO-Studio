@@ -33,6 +33,8 @@ export function ProjectsList() {
     if (space?.usage && space.quota) setStorage(`Using about ${amount(space.usage)}. This browser allows up to ${amount(space.quota)}.`);
   }, []);
 
+  const reportUnreadable = () => setMessage({ text: 'Saved projects could not be read. Your browser may be blocking storage.', bad: true });
+
   const run = async (work: () => Promise<string | void>) => {
     setBusy(true);
     setMessage(null);
@@ -42,12 +44,13 @@ export function ProjectsList() {
     } catch (error) {
       setMessage({ text: error instanceof Error && error.message ? error.message : 'That did not work. Please try again.', bad: true });
     }
-    await refresh().catch(() => setMessage({ text: 'Saved projects could not be read. Your browser may be blocking storage.', bad: true }));
+    await refresh().catch(reportUnreadable);
     setBusy(false);
   };
 
   useEffect(() => {
-    void run(async () => undefined);
+    // Not marked as busy, so a backup chosen while the list loads is not ignored.
+    void refresh().catch(reportUnreadable);
     // Another tab may have changed or closed something.
     const onFocus = () => void refresh().catch(() => undefined);
     addEventListener('focus', onFocus);
