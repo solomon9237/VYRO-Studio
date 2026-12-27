@@ -15,6 +15,8 @@ export const ACCEPT_AUDIO = 'audio/*,.mp3,.m4a,.wav,.ogg';
 interface FilePickerProps {
   accept: string;
   multiple?: boolean;
+  /** Phones open the camera instead of the library. */
+  capture?: 'environment';
   label?: string;
   onFiles: (files: File[]) => void;
   /** Must position the label, because the input fills it. */
@@ -24,7 +26,7 @@ interface FilePickerProps {
 }
 
 /** A real file input under a styled label, so it works with keyboards and phone pickers. */
-export function FilePicker({ accept, multiple, label, onFiles, className, style, children }: FilePickerProps) {
+export function FilePicker({ accept, multiple, capture, label, onFiles, className, style, children }: FilePickerProps) {
   return (
     <label className={`focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold ${className}`} style={style}>
       {children}
@@ -33,6 +35,7 @@ export function FilePicker({ accept, multiple, label, onFiles, className, style,
         aria-label={label}
         accept={accept}
         multiple={multiple}
+        capture={capture}
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           // Cleared so the same file can be chosen twice in a row.

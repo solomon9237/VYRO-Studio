@@ -8,7 +8,9 @@ export async function openApp(page: Page): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('./');
-  await page.getByRole('button', { name: 'Add text' }).click();
+  await page.getByRole('button', { name: /^All tools/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Add text' }).click();
+  await page.getByRole('button', { name: 'On an empty canvas' }).click();
   await page.getByRole('button', { name: 'Skip' }).click();
   // Phones open the text tools over the timeline. Computers show them at the side.
   const close = page.getByRole('button', { name: 'Close', exact: true });
@@ -26,7 +28,7 @@ export async function importFiles(page: Page, ...names: string[]): Promise<void>
 
 export async function openProjects(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Home', exact: true }).click();
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  await page.getByRole('button', { name: 'Library', exact: true }).click();
 }
 
 export const addToTimeline = (page: Page, name: string): Promise<void> =>

@@ -5,7 +5,7 @@ export type VisibleClip = Exclude<Clip, AudioClip>;
 export const CENTRED: Transform = { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 };
 export const NO_ANIMATION: ClipAnimation = { in: 'none', inTicks: 300, out: 'none', outTicks: 300 };
 export const NO_FILTER: Filter = { id: 'none', strength: 100 };
-export const NO_EFFECTS: Effects = { blur: 0, sharpen: 0, vignette: 0 };
+export const NO_EFFECTS: Effects = { blur: 0, sharpen: 0, vignette: 0, smooth: 0 };
 export const PLAIN_TEXT: Pick<TextClip, 'font' | 'background' | 'outline' | 'shadow' | 'reveal' | 'accent' | 'caption'> = {
   font: 'fira', background: null, outline: null, shadow: false, reveal: 'none', accent: '#ffd34d', caption: false,
 };

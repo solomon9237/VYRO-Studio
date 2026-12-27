@@ -95,10 +95,11 @@ function isVisual(value: Record<string, unknown>): boolean {
   );
 }
 
-function isPictureLook({ filter, effects, transition }: Record<string, unknown>): boolean {
+function isPictureLook({ filter, effects, cutout, transition }: Record<string, unknown>): boolean {
   return (
     isObject(filter) && FILTERS.includes(filter.id as string) && isNumber(filter.strength) &&
-    isObject(effects) && [effects.blur, effects.sharpen, effects.vignette].every(isNumber) &&
+    isObject(effects) && [effects.blur, effects.sharpen, effects.vignette, effects.smooth].every(isNumber) &&
+    (cutout === null || (isObject(cutout) && isColor(cutout.color) && isNumber(cutout.amount))) &&
     (transition === null || (isObject(transition) && TRANSITIONS.includes(transition.kind as string) && isPositive(transition.duration)))
   );
 }
@@ -155,6 +156,11 @@ function upgrade(input: Record<string, unknown>): Record<string, unknown> {
     const added: Record<string, object> = { text: { ...PLAIN_TEXT, ...visual }, video: picture, image: picture };
     const clips = value.clips.map((clip: unknown) => (isObject(clip) ? { ...clip, ...added[String(clip.kind)] } : clip));
     value = { ...value, schemaVersion: 4, clips };
+  }
+  if (value.schemaVersion === 4 && Array.isArray(value.clips)) {
+    const clips = value.clips.map((clip: unknown) =>
+      (isObject(clip) && isObject(clip.effects) ? { ...clip, effects: { ...clip.effects, smooth: 0 }, cutout: null } : clip));
+    value = { ...value, schemaVersion: 5, clips };
   }
   return value;
 }

@@ -1,4 +1,4 @@
-import { AudioLines, FolderOpen, Plus, TriangleAlert, X } from 'lucide-react';
+import { AudioLines, FolderOpen, Mic, Plus, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatClock, toSeconds } from '../../core/time.ts';
 import { useStore } from '../../store/createStore.ts';
@@ -6,6 +6,7 @@ import { editor, selectProject } from '../../store/editor.ts';
 import { dismissProblems, importFiles, library } from '../../store/library.ts';
 import { ui } from '../../store/ui.ts';
 import type { MediaAsset, MediaKind } from '../../types/project.ts';
+import { VoiceRecorder } from '../home/VoiceRecorder.tsx';
 import { IconButton } from '../ui/controls.tsx';
 import { ACCEPT_ALL, ACCEPT_AUDIO, ImportButton } from './ImportButton.tsx';
 import { dragMedia } from '../timeline/mediaDrag.ts';
@@ -55,7 +56,6 @@ function Problems() {
 
 export function MediaPanel({ audioOnly }: { audioOnly: boolean }) {
   const media = useStore(editor, (state) => selectProject(state).media);
-  const importing = useStore(library, (state) => state.importing);
   const [filter, setFilter] = useState<MediaKind | 'all'>('all');
   const active = audioOnly ? 'audio' : filter;
   const shown = media.filter((asset) => active === 'all' || asset.kind === active);
@@ -67,7 +67,6 @@ export function MediaPanel({ audioOnly }: { audioOnly: boolean }) {
         {audioOnly ? 'Import sound' : 'Import files'}
       </ImportButton>
       <Problems />
-      {importing.length > 0 && <p role="status" className="truncate text-sm text-dim">Opening {importing[0]}…</p>}
       {!audioOnly && media.length > 0 && (
         <div role="group" aria-label="Show" className="flex gap-1">
           {FILTERS.map(({ value, label }) => (
@@ -81,6 +80,12 @@ export function MediaPanel({ audioOnly }: { audioOnly: boolean }) {
         <p className="text-sm leading-relaxed text-dim">
           {media.length > 0 ? `No ${active === 'all' ? '' : active} files yet.` : `Your ${audioOnly ? 'music and sound' : 'videos, images and music'} will appear here. Files stay on this device and are never uploaded.`}
         </p>
+      )}
+      {audioOnly && (
+        <details className="group rounded-md bg-raised">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden"><Mic size={16} aria-hidden />Record your voice</summary>
+          <div className="px-3 pb-3"><VoiceRecorder action="Add at playhead" onUse={(file) => void importFiles([file], (id) => addToTimeline(id))} /></div>
+        </details>
       )}
       {audioOnly && <p className="text-sm text-dim">Select a clip on the timeline to change its volume, fades and speed.</p>}
     </div>

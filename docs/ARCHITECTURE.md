@@ -50,6 +50,10 @@ Three requirements shape everything else:
 - The **main video** is the lowest video track. `ripple.ts` closes any gap an edit opens in it and moves later clips on other unlocked tracks along. Gaps that existed before the edit stay. A button on the timeline turns this off.
 - Clips show frames from `filmstrip.ts`: up to 60 small pictures per video, made in the background each time a project opens. Until then the file's single picture is used.
 - The phone toolbar opens one group of properties at a time. `ShownSections` hides the rest of the same properties panel, so each control exists once.
+- Home tools are listed once, in `components/home/tools.ts`. Each either asks for files, opens a sheet, or has a `soon` note that says what it needs and what to use instead. No tool pretends to work.
+- AutoCut and Auto clipper go by loudness (`core/moments.ts`), Auto enhance and background removal by colour (`core/pictureAdvice.ts`). None of them uses an AI model. `core/assemble.ts` turns their answers into clips.
+- Templates (`engine/templates.ts`) are data. Their samples are drawn by the same `drawFrame` as a real video.
+- Retouch and background removal are part of the look pass, so the preview and export agree. Background removal takes out one colour. It cannot cut a person out of a busy scene.
 - The app opens on the home screen. A refresh returns to the project this tab was editing.
 - On touch, tapping selects a clip and only a selected clip can be dragged, so swiping still scrolls the timeline.
 

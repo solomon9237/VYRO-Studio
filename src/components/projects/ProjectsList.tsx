@@ -10,9 +10,8 @@ import { ui } from '../../store/ui.ts';
 import { download } from '../dialogs/download.ts';
 import { fileName } from '../dialogs/fileName.ts';
 import { ImportButton } from '../panels/ImportButton.tsx';
+import { formatBytes } from '../home/formatBytes.ts';
 import { ProjectCard } from './ProjectCard.tsx';
-
-const amount = (bytes: number): string => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
 
 /** Every saved project, with backups. */
 export function ProjectsList() {
@@ -30,7 +29,7 @@ export function ProjectsList() {
     ]);
     setSaved(projects);
     setLocked(held);
-    if (space?.usage && space.quota) setStorage(`Using about ${amount(space.usage)}. This browser allows up to ${amount(space.quota)}.`);
+    if (space?.usage && space.quota) setStorage(`Using about ${formatBytes(space.usage)}. This browser allows up to ${formatBytes(space.quota)}.`);
   }, []);
 
   const reportUnreadable = () => setMessage({ text: 'Saved projects could not be read. Your browser may be blocking storage.', bad: true });
@@ -60,7 +59,7 @@ export function ProjectsList() {
   const backUp = (id: string) => run(async () => {
     const { backup, name, missing } = await backUpProject(id);
     download(backup, fileName(name, 'vyro'));
-    const size = `Backup made (${amount(backup.size)}). Keep it somewhere safe, such as Google Drive.`;
+    const size = `Backup made (${formatBytes(backup.size)}). Keep it somewhere safe, such as Google Drive.`;
     return missing ? `${size} ${missing} ${missing === 1 ? 'file was' : 'files were'} missing from this device and could not be included.` : size;
   });
 
@@ -76,14 +75,14 @@ export function ProjectsList() {
     // A dropped file would otherwise replace the page.
     <div className="min-h-full" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); restore(event.dataTransfer.files[0]); }}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-medium">Projects</h1>
+        <h1 className="text-2xl font-medium">Library</h1>
         <ImportButton quiet accept="" onFiles={([file]) => restore(file)}>
           <FolderInput size={16} aria-hidden />
           Restore a backup
         </ImportButton>
       </div>
       {message && <p role={message.bad ? 'alert' : 'status'} className={`mb-3 rounded-md bg-raised px-3 py-2.5 text-sm ${message.bad ? 'text-danger' : ''}`}>{message.text}</p>}
-      {saved?.length === 0 && <p className="text-dim">Nothing here yet. Start a video from the Create screen.</p>}
+      {saved?.length === 0 && <p className="text-dim">Nothing here yet. Start a video from the Edit screen.</p>}
       <ul className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 lg:grid-cols-3">
         {saved?.map((entry) => (
           <ProjectCard

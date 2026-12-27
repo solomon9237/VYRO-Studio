@@ -49,7 +49,7 @@ async function create(page: Page): Promise<void> {
 }
 
 async function fillNewAccount(page: Page, viaTab: boolean): Promise<void> {
-  if (viaTab) await tab(page, 'Log in').click();
+  if (viaTab) await tab(page, 'Me').click();
   await page.getByRole('button', { name: 'Create an account' }).click();
   await page.getByLabel('Name').fill('Ada Obi');
   await page.getByLabel('Email').fill('ada@example.com');
@@ -65,9 +65,9 @@ test('an account can be created, kept, left and entered again', async ({ page })
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain(PASSWORD);
 
   await page.reload();
-  await tab(page, 'Account').click();
+  await tab(page, 'Me').click();
   await page.getByRole('button', { name: 'Log out' }).click();
-  await expect(tab(page, 'Log in')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   expect(seen).toContain('POST logout');
   expect(await page.evaluate(() => localStorage.getItem('vyro.session'))).toBeNull();
 
@@ -118,17 +118,20 @@ test('an ended login is dropped, but not because the connection is', async ({ pa
   await expire();
   await page.route(`${SERVER}/auth/v1/token**`, (route) => route.abort());
   await page.reload();
-  await expect(tab(page, 'Account')).toBeVisible();
+  await tab(page, 'Me').click();
+  await expect(page.getByRole('heading', { name: 'Ada Obi' })).toBeVisible();
   await page.unroute(`${SERVER}/auth/v1/token**`);
   await page.reload();
-  await expect(tab(page, 'Log in')).toBeVisible();
+  await tab(page, 'Me').click();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 });
 
 test('without a server set up, nothing about accounts is shown', async ({ page }) => {
   await page.route('**/account.json', (route) => route.fulfill({ json: { supabaseUrl: '', supabaseKey: '' } }));
   await page.goto('./');
-  await expect(tab(page, 'Settings')).toBeVisible();
-  await expect(tab(page, 'Log in')).toHaveCount(0);
+  await tab(page, 'Me').click();
+  await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
+  await expect(page.getByLabel('Password')).toHaveCount(0);
 });
 
 test('when logging in is required, nothing else can be reached without it', async ({ page, context }) => {
@@ -141,14 +144,16 @@ test('when logging in is required, nothing else can be reached without it', asyn
   await expect(page.getByText('New video').first()).toBeVisible();
 
   // Work in progress survives being logged out, and is there again after logging in.
-  await page.getByRole('button', { name: 'Add text' }).click();
+  await page.getByRole('button', { name: /^All tools/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Add text' }).click();
+  await page.getByRole('button', { name: 'On an empty canvas' }).click();
   await page.getByRole('button', { name: 'Skip' }).click();
   await page.getByRole('button', { name: 'Title', exact: true }).click();
   await expect(page.getByText('Saved on this device')).toBeVisible();
   const other = await context.newPage();
   await pretendServer(other, { requireLogin: true });
   await other.goto('./');
-  await tab(other, 'Account').click();
+  await tab(other, 'Me').click();
   await other.getByRole('button', { name: 'Log out' }).click();
   await expect(other.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();

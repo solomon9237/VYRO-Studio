@@ -1,4 +1,4 @@
-import { ArrowUpDown, Check, ChevronLeft, Copy, Crop, Film, Gauge, Layers, Move, Proportions, Scissors, Settings2, SlidersHorizontal, SquarePen, Trash2, Type, Volume2, WandSparkles } from 'lucide-react';
+import { ArrowUpDown, Check, ChevronLeft, Copy, Crop, Eraser, Film, Gauge, Layers, Move, Proportions, Scissors, Settings2, SlidersHorizontal, SquarePen, Trash2, Type, Volume2, WandSparkles } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -9,7 +9,6 @@ import { splitAtPlayhead } from '../../hooks/useShortcuts.ts';
 import { useSplitReason } from '../../hooks/useSplitReason.ts';
 import { useStore } from '../../store/createStore.ts';
 import { actions, editor, getProject, selectedClipId, selectedTrackId, selectProject } from '../../store/editor.ts';
-import { library } from '../../store/library.ts';
 import { openPanel, openProperties, ui } from '../../store/ui.ts';
 import type { PanelId } from '../../store/ui.ts';
 import type { Clip } from '../../types/project.ts';
@@ -100,6 +99,7 @@ function ClipTools({ clip }: { clip: Clip }) {
           <FocusButton icon={SlidersHorizontal} label="Adjust" sections={['Colour']} />
           <PanelButton id="effects" />
           <FocusButton icon={Crop} label="Crop" sections={['Crop']} />
+          <FocusButton icon={Eraser} label="Background" sections={['Remove background']} />
           <PanelButton id="transitions" />
         </>
       )}
@@ -114,10 +114,8 @@ function ClipTools({ clip }: { clip: Clip }) {
 /** Phone toolbar: tools for the project, or for the selected clip. */
 export function CompactBar() {
   const clip = useStore(editor, (state) => findClip(selectProject(state), selectedClipId(state)));
-  const importing = useStore(library, (state) => state.importing[0]);
   return (
     <div className="relative shrink-0 border-t border-line pb-[env(safe-area-inset-bottom)]">
-      {importing !== undefined && <p role="status" className="absolute bottom-full left-2 mb-2 max-w-[70%] truncate rounded-full bg-raised px-3 py-1.5 text-sm">Opening {importing}…</p>}
       {/* Keyed so that each set of tools starts from its beginning. */}
       <nav key={clip?.id ?? 'project'} aria-label="Editing tools" data-tour="tools" className="flex overflow-x-auto scrollbar-none">
         {clip ? <ClipTools clip={clip} /> : <ProjectTools />}

@@ -1,4 +1,4 @@
-import type { ColorAdjust, Crop, Effects, Filter } from '../../types/project.ts';
+import type { ColorAdjust, Crop, Cutout, Effects, Filter } from '../../types/project.ts';
 import { FILTERS } from './filters.ts';
 
 /**
@@ -10,6 +10,7 @@ export interface Look {
   filter: Filter;
   effects: Effects;
   crop: Crop;
+  cutout?: Cutout | null;
 }
 
 type Size = { width: number; height: number };
@@ -53,12 +54,41 @@ uniform vec3 highlights;
 uniform float strength;
 uniform float vignette;
 uniform vec4 frame;
+uniform float smoothing;
+uniform vec2 pore;
+uniform vec3 key;
+uniform vec2 cut;
 varying vec2 place;
 
 float grey(vec3 color) { return dot(color, vec3(0.2126, 0.7152, 0.0722)); }
 
+vec2 hue(vec3 color) {
+  return vec2(dot(color, vec3(-0.1146, -0.3854, 0.5)), dot(color, vec3(0.5, -0.4542, -0.0458)));
+}
+
+/** Averages nearby points of a similar colour, so blemishes go and edges stay. */
+vec3 soften(vec3 color) {
+  vec2 tint = hue(color);
+  // The lower limit takes in deep skin tones, which carry less red.
+  float skin = smoothstep(0.012, 0.032, tint.y) * (1.0 - smoothstep(0.2, 0.26, tint.y)) * (1.0 - smoothstep(-0.02, 0.03, tint.x));
+  if (skin <= 0.0) return color;
+  vec3 sum = color;
+  float total = 1.0;
+  for (int i = 1; i <= 28; i++) {
+    float n = float(i);
+    float angle = n * 2.39996;
+    vec3 near = texture2D(picture, place + pore * sqrt(n / 28.0) * vec2(cos(angle), sin(angle))).rgb;
+    vec3 gap = near - color;
+    float weight = exp(-dot(gap, gap) * 35.0);
+    sum += near * weight;
+    total += weight;
+  }
+  return mix(color, sum / total, skin * smoothing);
+}
+
 void main() {
   vec4 pixel = texture2D(picture, place);
+  if (smoothing > 0.0) pixel.rgb = soften(pixel.rgb);
   if (sharpen > 0.0) {
     vec4 around = texture2D(picture, place + vec2(texel.x, 0.0)) + texture2D(picture, place - vec2(texel.x, 0.0))
       + texture2D(picture, place + vec2(0.0, texel.y)) + texture2D(picture, place - vec2(0.0, texel.y));
@@ -66,6 +96,14 @@ void main() {
   }
   vec3 color = pixel.a > 0.0 ? pixel.rgb / pixel.a : pixel.rgb;
 
+  if (cut.y > 0.0) {
+    vec3 gap = vec3((grey(color) - grey(key)) * 0.45, hue(color) - hue(key));
+    float away = length(gap);
+    float kept = smoothstep(cut.x, cut.x + 0.07, away);
+    // Light from the background tints the edges, so colour fades there first.
+    color = mix(vec3(grey(color)), color, smoothstep(cut.x, cut.x + 0.18, away));
+    pixel.a *= kept;
+  }
   color *= adjust.x;
   color = (color - 0.5) * adjust.y + 0.5;
   color = clamp(mix(vec3(grey(color)), color, adjust.z), 0.0, 1.0);
@@ -167,6 +205,8 @@ function drawInto({ gl }: Pass, target: Target, width: number, height: number): 
 
 /** Full blur reaches this fraction of the shorter side. */
 const MAX_BLUR = 0.12;
+/** How far skin smoothing looks around each point, as a fraction of the shorter side. */
+const PORE = 0.012;
 /** Wide blurs are worked out on a smaller picture, where they cost no more than narrow ones. */
 const BLUR_STEPS = 12;
 
@@ -176,7 +216,8 @@ export function canApplyLooks(): boolean {
   return pass !== null;
 }
 
-export const isPlain = ({ color, filter, effects }: Look): boolean =>
+export const isPlain = ({ color, filter, effects, cutout }: Look): boolean =>
+  !cutout && !effects.smooth &&
   !color.brightness && !color.contrast && !color.saturation && (filter.id === 'none' || filter.strength === 0) &&
   !effects.blur && !effects.sharpen && !effects.vignette;
 
@@ -232,6 +273,13 @@ export function applyLook(picture: CanvasImageSource, size: Size, detail: number
   finish.set('strength', filter.id === 'none' ? 0 : filter.strength / 100);
   finish.set('vignette', effects.vignette / 100);
   finish.set('frame', crop.left, crop.top, 1 - crop.left - crop.right, 1 - crop.top - crop.bottom);
+  finish.set('smoothing', effects.smooth / 100);
+  const pore = Math.min(width, height) * PORE;
+  finish.set('pore', pore / width, pore / height);
+  const { cutout } = look;
+  const [red = 0, green = 0, blue = 0] = cutout ? [1, 3, 5].map((at) => parseInt(cutout.color.slice(at, at + 2), 16) / 255) : [];
+  finish.set('key', red, green, blue);
+  finish.set('cut', ((cutout?.amount ?? 0) / 100) * 0.35, cutout ? 1 : 0);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   return canvas;
 }

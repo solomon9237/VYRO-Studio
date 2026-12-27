@@ -1,17 +1,20 @@
 import { AudioLines, Merge, RotateCw } from 'lucide-react';
+import { useState } from 'react';
 import { continuation, findAsset, isClipLocked } from '../../core/operations.ts';
+import { backgroundColor, suggestColor } from '../../core/pictureAdvice.ts';
 import { cropToAspect, croppedSize, isTimed, MAX_SPEED, MIN_SPEED, NEUTRAL_COLOR, NO_CROP } from '../../core/source.ts';
 import type { TimedClip } from '../../core/source.ts';
 import { toSeconds, TICKS_PER_SECOND } from '../../core/time.ts';
 import { coverScale } from '../../engine/compositor.ts';
+import { pixelsOf } from '../../engine/pixels.ts';
 import { playback } from '../../engine/playback.ts';
 import { useStore } from '../../store/createStore.ts';
 import { actions, editor, selectProject } from '../../store/editor.ts';
 import { library } from '../../store/library.ts';
 import { ui } from '../../store/ui.ts';
-import type { ColorAdjust, Crop, ImageClip, MediaAsset, MediaClip, VideoClip } from '../../types/project.ts';
+import type { ColorAdjust, Crop, Cutout, ImageClip, MediaAsset, MediaClip, VideoClip } from '../../types/project.ts';
 import { LooksWarning } from '../panels/LooksWarning.tsx';
-import { Button, Fold, NumberField, Row, Section, Segmented, Slider, Toggle } from '../ui/controls.tsx';
+import { Button, ColorField, Fold, NumberField, Row, Section, Segmented, Slider, Toggle } from '../ui/controls.tsx';
 import { transformAt } from '../../core/visual.ts';
 import { AnimationFold, LockedNote, PositionSection, TimingSection } from './ClipSections.tsx';
 
@@ -59,13 +62,50 @@ function SpeedFold({ clip, locked }: { clip: TimedClip; locked: boolean }) {
 const COLORS: [keyof ColorAdjust, string][] = [['brightness', 'Brightness'], ['contrast', 'Contrast'], ['saturation', 'Saturation']];
 
 function ColorFold({ clip, locked }: { clip: VideoClip | ImageClip; locked: boolean }) {
+  const url = useStore(library, (state) => state.files[clip.mediaId]?.thumbnailUrl);
   return (
     <Fold title="Colour">
       <LooksWarning />
       {COLORS.map(([key, label]) => (
         <Slider key={key} label={label} value={clip.color[key]} min={-100} max={100} disabled={locked} onCommit={(value) => actions.updateClip(clip.id, { color: { ...clip.color, [key]: value } }, `${clip.id}.${key}`)} />
       ))}
-      <Button disabled={locked} onClick={() => actions.updateClip(clip.id, { color: NEUTRAL_COLOR })}>Reset colour</Button>
+      <div className="grid grid-cols-2 gap-2">
+        <Button disabled={locked || !url} onClick={() => url && void pixelsOf(url).then((pixels) => actions.updateClip(clip.id, { color: suggestColor(pixels) }), () => undefined)}>Auto</Button>
+        <Button disabled={locked} onClick={() => actions.updateClip(clip.id, { color: NEUTRAL_COLOR })}>Reset</Button>
+      </div>
+    </Fold>
+  );
+}
+
+/** How much of the edge must share a colour before it is called plain. */
+const PLAIN_SHARE = 0.35;
+
+function CutoutFold({ clip, locked }: { clip: VideoClip | ImageClip; locked: boolean }) {
+  const url = useStore(library, (state) => state.files[clip.mediaId]?.thumbnailUrl);
+  const [busyBackground, setBusyBackground] = useState(false);
+  const { cutout } = clip;
+  const set = (next: Cutout | null, gesture?: string) => actions.updateClip(clip.id, { cutout: next }, gesture);
+  const find = () => url && void pixelsOf(url).then((pixels) => {
+    const { color, share } = backgroundColor(pixels);
+    setBusyBackground(share < PLAIN_SHARE);
+    set({ color, amount: 40 });
+  }, () => undefined);
+  return (
+    <Fold title="Remove background">
+      <LooksWarning />
+      {!cutout ? (
+        <>
+          <p className="text-sm text-dim">Works with a green screen or a plain, evenly lit wall. It removes one colour, so a busy background will not come away.</p>
+          <Button primary disabled={locked || !url} onClick={find}>Remove background</Button>
+        </>
+      ) : (
+        <>
+          {busyBackground && <p role="status" className="text-sm text-gold">This background is not one plain colour, so the result will be rough.</p>}
+          <ColorField label="Colour to remove" value={cutout.color} disabled={locked} onChange={(color) => set({ ...cutout, color }, `${clip.id}.cutout`)} />
+          <Slider label="Amount" value={cutout.amount} min={1} max={100} unit="%" disabled={locked} onCommit={(amount) => set({ ...cutout, amount }, `${clip.id}.cutout`)} />
+          <Button disabled={locked} onClick={() => set(null)}>Bring background back</Button>
+        </>
+      )}
     </Fold>
   );
 }
@@ -131,6 +171,7 @@ export function MediaProperties({ clip }: { clip: MediaClip }) {
       {clip.kind !== 'audio' && (
         <>
           <ColorFold clip={clip} locked={locked} />
+          <CutoutFold clip={clip} locked={locked} />
           <CropFold clip={clip} asset={asset} locked={locked} />
           <AnimationFold clip={clip} locked={locked} />
           <PositionSection clip={clip} locked={locked} />

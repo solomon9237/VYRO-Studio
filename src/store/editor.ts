@@ -78,6 +78,8 @@ export const actions = {
   styleCaptions: (patch: ops.TextPatch) => apply(ops.styleCaptions(getProject(), patch)),
   copyCaptionLook: (id: string) => apply(ops.copyCaptionLook(getProject(), id)),
   setTiming: (id: string, timing: Parameters<typeof ops.setClipTiming>[2]) => apply(ops.setClipTiming(getProject(), id, timing)),
+  /** Puts a whole new arrangement on the timeline, as one undo step. */
+  replace: (next: Project) => apply(next, null, null),
   removeClip: (id: string) => {
     const next = ops.removeClip(getProject(), id);
     if (next !== getProject()) apply(next, null, null);

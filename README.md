@@ -2,7 +2,7 @@
 
 A free video editor that runs in the browser. Files stay on your device.
 
-**Status: Phase 8 of 8, first release.** You can import videos, images and music, edit them on a multi-track timeline, add text, captions, stickers, transitions, filters and effects, and export an MP4 at 720p or 1080p. Projects save themselves, and can be backed up to a file. What remains is testing on real phones. Templates and AI tools are planned for later. See [the architecture and plan](docs/ARCHITECTURE.md).
+**Status: released.** You can import videos, images and music, edit them on a multi-track timeline, add text, captions, stickers, transitions, filters and effects, and export an MP4 at 720p or 1080p. Projects save themselves, and can be backed up to a file. What remains is testing on real phones. Templates and AI tools are planned for later. See [the architecture and plan](docs/ARCHITECTURE.md).
 
 ## Run it
 

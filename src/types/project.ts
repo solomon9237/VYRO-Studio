@@ -4,7 +4,7 @@
  *
  * All times are whole "ticks" (see core/time.ts), never floating-point seconds.
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export type AspectId = '9:16' | '16:9' | '1:1' | '4:5' | 'custom';
 export type FrameRate = 24 | 25 | 30 | 60;
@@ -128,6 +128,15 @@ export interface Effects {
   blur: number;
   sharpen: number;
   vignette: number;
+  /** Softens skin tones and leaves edges sharp. */
+  smooth: number;
+}
+
+/** Makes one colour see-through, such as a green screen or a plain wall. */
+export interface Cutout {
+  color: string;
+  /** From 0 to 100. Higher also removes colours that are less alike. */
+  amount: number;
 }
 
 export type TransitionKind = 'fade' | 'dissolve' | 'slide' | 'wipe' | 'zoom' | 'blur';
@@ -143,6 +152,7 @@ interface PictureClip extends VisualClip {
   color: ColorAdjust;
   filter: Filter;
   effects: Effects;
+  cutout: Cutout | null;
   /** Plays across the cut with the clip directly before this one, if there is one. */
   transition: Transition | null;
 }

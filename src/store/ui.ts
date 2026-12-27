@@ -1,8 +1,11 @@
+import type { ToolId } from '../components/home/tools.ts';
 import { createStore } from './createStore.ts';
 
 export type PanelId =
   | 'media' | 'audio' | 'text' | 'stickers' | 'effects'
-  | 'transitions' | 'filters' | 'captions' | 'templates' | 'ai';
+  | 'transitions' | 'filters' | 'captions';
+export type HomeTab = 'edit' | 'templates' | 'ai' | 'library' | 'me';
+export type HomeSheet = 'photo' | 'all' | 'shoot' | 'record' | 'clipper' | 'space' | 'desktop' | 'text' | 'soon';
 export type DialogId = 'settings' | 'export' | 'shortcuts' | 'media';
 export type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'failed';
 
@@ -15,7 +18,19 @@ export interface Focus {
 
 interface UiState {
   view: 'editor' | 'home';
-  homeTab: 'create' | 'projects' | 'account';
+  homeTab: HomeTab;
+  homeSheet: HomeSheet | null;
+  /** The tool explained in the `soon` sheet. */
+  soonTool: ToolId | null;
+  templateGroup: 'social' | 'marketing';
+  /** A new project is being made, so another cannot be started. */
+  starting: boolean;
+  /** Why starting failed. */
+  problem: string;
+  /** Something longer going on in the editor, in words. */
+  working: string | null;
+  /** What the export screen offers first. */
+  exportKind: 'video' | 'image';
   /** False until a project is opened. */
   hasProject: boolean;
   panel: PanelId;
@@ -30,7 +45,7 @@ interface UiState {
   saveStatus: SaveStatus;
 }
 
-export const ui = createStore<UiState>({ view: 'home', homeTab: 'create', hasProject: false, panel: 'media', dialog: null, mediaId: null, sheet: null, focus: null, tour: false, saveStatus: 'saved' });
+export const ui = createStore<UiState>({ view: 'home', homeTab: 'edit', homeSheet: null, soonTool: null, templateGroup: 'social', starting: false, problem: '', working: null, exportKind: 'video', hasProject: false, panel: 'media', dialog: null, mediaId: null, sheet: null, focus: null, tour: false, saveStatus: 'saved' });
 
 export const openProperties = (focus: Focus | null = null): void => ui.set({ sheet: 'properties', focus });
 export const openPanel = (panel: PanelId): void => ui.set({ sheet: 'panel', panel });

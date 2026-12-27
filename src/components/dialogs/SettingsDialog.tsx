@@ -20,10 +20,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         </Row>
         {hasAccounts && (
           <Row label={user ? user.email : 'Not logged in'}>
-            <Button onClick={() => void showHome('account')}>{user ? 'Account' : 'Log in'}</Button>
+            <Button onClick={() => void showHome('me')}>{user ? 'Account' : 'Log in'}</Button>
           </Row>
         )}
-        <p className="text-sm text-dim">Projects are stored only in this browser, and clearing its site data deletes them. Back them up from the Projects screen.</p>
+        <p className="text-sm text-dim">Projects are stored only in this browser, and clearing its site data deletes them. Back them up from the Library.</p>
       </Section>
       <Section title="Preview">
         <Row label="Quality">

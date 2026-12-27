@@ -83,13 +83,13 @@ function drawClip(ctx: Context, { project, tick, picture, scale }: Scene, clip: 
 function drawPicture(ctx: Context, project: Project, clip: PictureClipLike, source: CanvasImageSource | null, pixels: number, extraBlur: number): void {
   const asset = project.media.find((item) => item.id === clip.mediaId);
   if (!source || !asset) return;
-  const { crop, color, filter } = clip;
+  const { crop, color, cutout, filter } = clip;
   const effects = extraBlur ? { ...clip.effects, blur: Math.min(100, clip.effects.blur + extraBlur) } : clip.effects;
   const fit = containSize(croppedSize(asset, crop), project.canvas.width, project.canvas.height);
   // The picture can be smaller than its file, so crop by fraction rather than by pixel.
   const natural = sizeOf(source);
   const visible = croppedSize(natural, crop);
-  const look = { color, filter, effects, crop };
+  const look = { color, filter, effects, crop, cutout };
   const detail = Math.min(1, (fit.width * pixels) / visible.width);
   const image = isPlain(look) ? source : applyLook(source, natural, detail, look);
   const { width, height } = sizeOf(image);

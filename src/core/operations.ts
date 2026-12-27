@@ -1,5 +1,5 @@
 import type {
-  AudioClip, CanvasSettings, Clip, ClipAnimation, ColorAdjust, Crop, Effects, Filter, MediaAsset, Project, StickerClip, TextClip, Track,
+  AudioClip, CanvasSettings, Clip, ClipAnimation, Cutout, ColorAdjust, Crop, Effects, Filter, MediaAsset, Project, StickerClip, TextClip, Track,
   TrackKind, Transform, Transition,
 } from '../types/project.ts';
 import { createId, createTrack } from './project.ts';
@@ -94,7 +94,7 @@ function createMediaClip(asset: MediaAsset, trackId: string, start: number, dura
   const sound = { sourceStart: 0, speed: 1, volume: 1, fadeIn: 0, fadeOut: 0 };
   const picture = {
     transform, keyframes: [], animation: NO_ANIMATION, crop: NO_CROP, color: NEUTRAL_COLOR,
-    filter: NO_FILTER, effects: NO_EFFECTS, transition: null,
+    filter: NO_FILTER, effects: NO_EFFECTS, cutout: null, transition: null,
   };
   if (asset.kind === 'audio') return { ...base, ...sound, kind: 'audio' };
   if (asset.kind === 'image') return { ...base, ...picture, kind: 'image' };
@@ -317,6 +317,7 @@ export function setClipTiming(project: Project, id: string, timing: { start?: nu
 }
 
 export interface ClipPatch {
+  cutout?: Cutout | null;
   animation?: ClipAnimation;
   filter?: Filter;
   effects?: Effects;

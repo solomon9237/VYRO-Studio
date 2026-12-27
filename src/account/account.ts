@@ -101,7 +101,7 @@ async function readLink(): Promise<boolean> {
   if (!accessToken && !error) return false;
   // Kept out of the address bar and history, because it is as good as a password.
   history.replaceState(null, '', location.pathname + location.search);
-  ui.set({ view: 'home', homeTab: 'account' });
+  ui.set({ view: 'home', homeTab: 'me' });
   if (!accessToken || !refreshToken) {
     account.set({ notice: messageFor(error ?? '') });
     return false;

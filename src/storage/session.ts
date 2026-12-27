@@ -78,7 +78,7 @@ async function show(project: Project): Promise<void> {
   actions.load(project);
   await restoreFiles();
   remember(project.id);
-  ui.set({ view: 'editor', saveStatus: 'saved', sheet: null, dialog: null, hasProject: true });
+  ui.set({ view: 'editor', saveStatus: 'saved', sheet: null, dialog: null, homeSheet: null, exportKind: 'video', hasProject: true });
 }
 
 /** Saves the project on screen before anything replaces it. False when that failed. */
@@ -111,7 +111,7 @@ export async function startProject(canvas?: Pick<CanvasSettings, 'aspect' | 'wid
   await show(project);
 }
 
-export async function showHome(homeTab: 'create' | 'account' = 'create'): Promise<void> {
+export async function showHome(homeTab: 'edit' | 'me' = 'edit'): Promise<void> {
   if (ui.get().view === 'home') return ui.set({ homeTab, dialog: null });
   pause();
   await settleCurrent();

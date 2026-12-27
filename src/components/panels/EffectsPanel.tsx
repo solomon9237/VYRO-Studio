@@ -5,7 +5,7 @@ import { Button, Slider } from '../ui/controls.tsx';
 import { LooksWarning } from './LooksWarning.tsx';
 import { usePicture } from './usePicture.ts';
 
-const EFFECTS: [keyof Effects, string][] = [['blur', 'Blur'], ['sharpen', 'Sharpen'], ['vignette', 'Vignette']];
+const EFFECTS: [keyof Effects, string][] = [['smooth', 'Smooth skin'], ['blur', 'Blur'], ['sharpen', 'Sharpen'], ['vignette', 'Vignette']];
 
 export function EffectsPanel() {
   const { clip, locked } = usePicture();

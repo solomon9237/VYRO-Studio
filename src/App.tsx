@@ -6,10 +6,11 @@ import { Inspector } from './components/inspector/Inspector.tsx';
 import { CompactBar, CompactSheet } from './components/layout/CompactBar.tsx';
 import { Sidebar } from './components/layout/Sidebar.tsx';
 import { CompactTopBar, TopBar } from './components/layout/TopBar.tsx';
+import { WorkingNote } from './components/layout/WorkingNote.tsx';
 import { Tour } from './components/onboarding/Tour.tsx';
 import { DropZone } from './components/panels/DropZone.tsx';
 import { Preview } from './components/preview/Preview.tsx';
-import { HomeScreen } from './components/projects/HomeScreen.tsx';
+import { HomeScreen } from './components/home/HomeScreen.tsx';
 import { Timeline } from './components/timeline/Timeline.tsx';
 import { TouchTimeline } from './components/timeline/TouchTimeline.tsx';
 import { Tooltip } from './components/ui/Tooltip.tsx';
@@ -76,6 +77,7 @@ function Studio() {
     <div className="flex h-dvh flex-col bg-panel">
       {compact ? <CompactTopBar /> : <TopBar />}
       {compact ? <CompactWorkspace /> : <DesktopWorkspace />}
+      <WorkingNote />
       <Dialogs />
       <DropZone />
       <Tour />
