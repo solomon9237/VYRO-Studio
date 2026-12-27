@@ -2,7 +2,7 @@
 
 A free video editor that runs in the browser. Files stay on your device.
 
-**Status: Phase 7 of 8.** You can import videos, images and music, edit them on a multi-track timeline, add text, captions, stickers, transitions, filters and effects, and export an MP4 at 720p or 1080p. Projects save themselves, and can be backed up to a file. Phase 8 is testing and speed. See [the architecture and plan](docs/ARCHITECTURE.md).
+**Status: Phase 8 of 8, first release.** You can import videos, images and music, edit them on a multi-track timeline, add text, captions, stickers, transitions, filters and effects, and export an MP4 at 720p or 1080p. Projects save themselves, and can be backed up to a file. What remains is testing on real phones. Templates and AI tools are planned for later. See [the architecture and plan](docs/ARCHITECTURE.md).
 
 ## Run it
 
@@ -17,6 +17,7 @@ npm run dev
 | --- | --- |
 | `npm run dev` | Starts the app with live reload |
 | `npm test` | Tests the editing rules |
+| `npm run e2e` | Tests the built app in real browsers. Run `npm run build` and `npx playwright install` first |
 | `npm run build` | Checks types and builds to `dist/` |
 
 ## Put it online

@@ -101,6 +101,7 @@ If FFmpeg.wasm is wanted later, for example to open AVI files, it can be added b
 docs/ARCHITECTURE.md          This document
 public/logo.svg               Logo and browser icon
 tests/                        Editing rules, saved projects, export
+e2e/                          Browser tests: Chrome, Android layout, Firefox, Safari's engine
 src/
   main.tsx, App.tsx           Start-up and the two layouts
   index.css                   Theme colours and fonts
@@ -167,6 +168,25 @@ H.264 and AAC are covered by patents in some countries. The browser supplies the
 | Background tabs are slowed down | Long exports can stall | The export screen asks the user to keep the page open, and stops the screen turning off |
 | Automatic captions need a speech model | Large download, slow on phones | Manual captions first. On-device recognition later, as an option |
 
+### Measured in Phase 8
+
+On a two-core machine with no graphics chip, in desktop Chrome:
+
+| Check | Result |
+| --- | --- |
+| Dragging a clip in a project of 400 clips, processor slowed 4 times | 60 updates a second |
+| Playing 1080p video, normal speed | 60 updates a second |
+| Playing 1080p video, processor slowed 4 times | About 15 a second. Nearly all of it is converting video without a graphics chip, so a phone should do better |
+| Opening a 10-minute, 590 MB video | 0.25 seconds |
+| Exporting 10 minutes at 720p | 5.6 minutes, with other tests running. All 18,000 frames present |
+| Memory at its highest while exporting | 1.29 GB for all of Chrome with a 1-minute video, 1.53 GB with a 4-minute one |
+
+### What the browser tests do not cover
+
+- Real phones. The Android test uses Chrome on a computer with a phone's screen size and touch.
+- MP4 video and export in Firefox and Safari's engine, because the test versions lack the decoders.
+- Filters in Firefox, because GitHub's test machine has no graphics support for it.
+
 ## 6. Stages
 
 | Phase | Delivers | Finished when |
@@ -178,6 +198,6 @@ H.264 and AAC are covered by patents in some countries. The browser supplies the
 | **5. Text, transitions, effects** | Seven fonts, text styling, captions, stickers, six transitions, eight filters, effects, animations, keyframes | **Built.** Drawing checked in desktop Chrome; still to confirm on real phones |
 | **6. Export** | MP4 at 720p and 1080p, 30 and 60 fps, real progress, time left, cancel, share | **Built.** Files checked frame by frame with ffmpeg; still to confirm on real phones |
 | **7. Projects** | Project list, create, rename, reopen, duplicate, delete, backup file | **Built.** Refresh, browser crash and restore on a clean browser tested in desktop Chrome |
-| 8. Testing and speed | Browser tests, memory checks, slow-device tuning | No known data-loss bugs |
+| **8. Testing and speed** | Browser tests before every release, error screens, memory and speed checks | **Built.** No known data-loss bugs. Real phones are still to be tested |
 
 Text clips were brought forward from Phase 5 in a basic form. They exercise the timeline, properties, undo, saving and preview together before video adds decoding to the mix. Autosave was brought forward from Phase 7 for the same reason.
