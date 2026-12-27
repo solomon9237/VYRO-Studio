@@ -56,6 +56,9 @@ Three requirements shape everything else:
 ### How picture and sound tools work
 
 - **Speed, trim, split and reverse** all go through `sourceAt` in `core/source.ts`, which says which moment of the file belongs at a moment of the project. Export will use the same function.
+- **The clock follows the media.** While playing, one element leads and the clock is adjusted to it. Jumping an element to match the clock takes time on a phone, so it would be late again and jump again, with a click each time. `mediaEngine.ts` also learns how long this device needs to start a clip and starts the next one that much early.
+- Sound fades for 45 ms before a pause, a jump or the end of a clip, because stopping at once clicks. Parts of a split clip that still follow each other play from one element.
+- Making filmstrips and waveforms waits (`idle.ts`) while someone is playing or editing, and both are stored for next time.
 - **Volume and fades** go through `gainAt` in the same file. The preview applies it with Web Audio, because iPhones ignore an element's own volume.
 - **Colour** runs in a WebGL shader, because Safari does not support the canvas `filter` property.
 - **Waveforms** are measured once in the background and stored. Files over 200 MB have none, since measuring needs the whole file in memory.

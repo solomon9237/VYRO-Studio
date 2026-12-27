@@ -1,10 +1,11 @@
+import { continuation } from '../../core/operations.ts';
 import { gainAt, hasFile, isReversed, isTimed, sourceMoment } from '../../core/source.ts';
 import type { TimedClip } from '../../core/source.ts';
 import { spanOf } from '../../core/transitions.ts';
 import { ticksPerFrame, toSeconds, TICKS_PER_SECOND } from '../../core/time.ts';
 import { library } from '../../store/library.ts';
 import type { Clip, Project } from '../../types/project.ts';
-import { connectSound, resumeSound } from '../audio/output.ts';
+import { connectSound, FADE_MS, resumeSound } from '../audio/output.ts';
 import type { Output } from '../audio/output.ts';
 
 /**
@@ -23,6 +24,12 @@ interface Slot {
   want: number;
   sent: number;
   output: Output | null;
+  /** Sound is really coming out, which on a phone is well after it was asked to play. */
+  started: boolean;
+  askedAt: number;
+  /** A fade that ends in a pause or a jump. */
+  fade: number;
+  jumpedAt: number;
   /** The last picture, shown while a seek leaves the element with nothing to draw. */
   held: HTMLCanvasElement | null;
 }
@@ -31,6 +38,12 @@ interface Slot {
 const LOOKAHEAD = 1.5 * TICKS_PER_SECOND;
 /** Small differences are left alone, because correcting them causes an audible skip. */
 const MAX_DRIFT = 0.2;
+/** A jump can itself take long enough to be late, so there is time between them. */
+const JUMP_REST_MS = 2000;
+/** The clock waits this long for a slow start, then carries on without it. */
+const MOST_WAIT_MS = 1000;
+/** Holds the place of a slot that is fading out before it is freed. */
+const LEAVING = 'leaving';
 const SPARE_SLOTS = 2;
 /** Above the largest canvas, extra image pixels only cost time. */
 const MAX_IMAGE_SIDE = 3840;
@@ -39,6 +52,10 @@ const slots: Slot[] = [];
 const images = new Map<string, { url: string; source: CanvasImageSource | null }>();
 const listeners = new Set<() => void>();
 let playing = false;
+/** Seconds this device needs to begin playing, and to jump. Learned as it goes. */
+let startDelay = 0.08;
+let jumpDelay = 0.1;
+let leader: Slot | null = null;
 
 /** Called whenever a new picture is ready to be drawn. */
 export function onPictureReady(listener: () => void): () => void {
@@ -48,15 +65,23 @@ export function onPictureReady(listener: () => void): () => void {
 
 const announce = (): void => listeners.forEach((listener) => listener());
 
+const learn = (known: number, ms: number): number => Math.min(0.5, Math.max(0.02, (known + ms / 1000) / 2));
+
 function createSlot(kind: Slot['kind']): Slot {
   const element = document.createElement(kind);
   element.preload = 'auto';
   if (element instanceof HTMLVideoElement) element.playsInline = true;
-  const slot: Slot = { element, kind, clipId: null, url: '', want: 0, sent: -1, output: null, held: null };
+  const slot: Slot = { element, kind, clipId: null, url: '', want: 0, sent: -1, output: null, started: false, askedAt: 0, fade: 0, jumpedAt: 0, held: null };
   element.addEventListener('loadedmetadata', () => sendSeek(slot));
   element.addEventListener('loadeddata', announce);
+  element.addEventListener('playing', () => {
+    if (element.paused || slot.started) return;
+    slot.started = true;
+    startDelay = learn(startDelay, performance.now() - slot.askedAt);
+  });
   // Scrubbing asks for positions faster than a decoder can answer, so only the latest is sent.
   element.addEventListener('seeked', () => {
+    if (!element.paused) jumpDelay = learn(jumpDelay, performance.now() - slot.jumpedAt);
     if (element.paused && slot.want !== slot.sent) sendSeek(slot);
     else announce();
   });
@@ -90,8 +115,37 @@ function seekSlot(slot: Slot, seconds: number): void {
   if (!slot.element.seeking) sendSeek(slot);
 }
 
+/** Fades the sound out, then does what would otherwise have cut it off. */
+function afterFade(slot: Slot, action: () => void): void {
+  slot.output?.silence();
+  clearTimeout(slot.fade);
+  slot.fade = window.setTimeout(() => {
+    slot.fade = 0;
+    action();
+  }, FADE_MS);
+}
+
+function stop(slot: Slot, action: () => void): void {
+  const { element } = slot;
+  const end = () => {
+    element.pause();
+    slot.started = false;
+    action();
+  };
+  if (element.paused || !slot.started) {
+    clearTimeout(slot.fade);
+    slot.fade = 0;
+    end();
+  } else afterFade(slot, end);
+}
+
+function release(slot: Slot): void {
+  if (slot.clipId === LEAVING) return;
+  slot.clipId = LEAVING;
+  stop(slot, () => freeSlot(slot));
+}
+
 function freeSlot(slot: Slot): void {
-  slot.element.pause();
   slot.element.removeAttribute('src');
   slot.element.load();
   slot.clipId = null;
@@ -119,6 +173,10 @@ const isMuted = (project: Project, clip: Clip): boolean =>
   project.tracks.find((track) => track.id === clip.trackId)?.muted ?? false;
 
 function start(slot: Slot): void {
+  clearTimeout(slot.fade);
+  slot.fade = 0;
+  slot.started = false;
+  slot.askedAt = performance.now();
   slot.output ??= connectSound(slot.element);
   slot.element.play().catch((error: unknown) => {
     // Pausing during a start is normal. A refusal means no tap allowed sound, so at least show the picture.
@@ -137,6 +195,12 @@ function isActive(project: Project, clip: Clip, tick: number): boolean {
   return from <= tick && tick < to;
 }
 
+/** The clip whose element can simply play on into this one, as after a split. */
+function runsInto(project: Project, clip: TimedClip): Clip | undefined {
+  if (isReversed(clip) || (clip.kind === 'video' && clip.transition)) return undefined;
+  return project.clips.find((other) => other.start + other.duration === clip.start && other.trackId === clip.trackId && continuation(project, other.id) === clip);
+}
+
 /** Matches every element to the project at this moment. */
 export function syncMedia(project: Project, tick: number, isPlaying: boolean): void {
   const stopped = playing && !isPlaying;
@@ -145,40 +209,87 @@ export function syncMedia(project: Project, tick: number, isPlaying: boolean): v
   const horizon = isPlaying ? tick + LOOKAHEAD : tick;
   const needed = project.clips.filter(isTimed).filter((clip) => {
     const { from, to } = spanOf(project, clip);
-    return from <= horizon && tick < to && files[clip.mediaId];
+    if (from > horizon || tick >= to || !files[clip.mediaId]) return false;
+    if (slots.some((slot) => slot.clipId === clip.id)) return true;
+    const before = runsInto(project, clip);
+    const slot = before && slots.find((other) => other.clipId === before.id);
+    if (!slot) return true;
+    // Opening the file again for the next part would make a cut where there is none.
+    if (from > tick) return false;
+    slot.clipId = clip.id;
+    return true;
   });
   const lengths = new Map(project.media.map((asset) => [asset.id, asset.duration]));
   const frame = ticksPerFrame(project.frameRate);
 
   const neededIds = new Set(needed.map((clip) => clip.id));
-  for (const slot of slots) if (slot.clipId && !neededIds.has(slot.clipId)) freeSlot(slot);
+  for (const slot of slots) if (slot.clipId && !neededIds.has(slot.clipId)) release(slot);
 
   for (const clip of needed) {
     const slot = slotFor(clip, files[clip.mediaId]?.url ?? '');
     const { element } = slot;
+    const { from } = spanOf(project, clip);
     // A hair past the frame boundary, so rounding cannot show the frame before.
-    const moment = sourceMoment(clip, Math.max(tick, spanOf(project, clip).from), frame, lengths.get(clip.mediaId) ?? 0);
+    const moment = sourceMoment(clip, Math.max(tick, from), frame, lengths.get(clip.mediaId) ?? 0);
     const position = toSeconds(moment.at) + 0.001;
     if (element.playbackRate !== clip.speed) element.playbackRate = clip.speed;
-    slot.output?.setGain(gainAt(clip, tick));
+    const active = isActive(project, clip, tick);
+    // Asked to play slightly ahead of its cut, by as long as this device takes to begin.
+    const early = !active && !element.seeking && slot.sent === position && from - tick <= startDelay * TICKS_PER_SECOND;
 
     // Browsers cannot play backwards, so a reversed clip is shown by seeking from frame to frame.
-    if (isPlaying && isActive(project, clip, tick) && !isReversed(clip) && !moment.held) {
+    if (isPlaying && (active || early || (!element.paused && from > tick)) && !isReversed(clip) && !moment.held) {
       // Playing an ended element would start it again from the beginning.
       if (element.ended) continue;
       if (element.paused) {
         element.muted = isMuted(project, clip);
         start(slot);
-        slot.output?.setGain(gainAt(clip, tick));
       }
-      if (!element.seeking && Math.abs(element.currentTime - position) > MAX_DRIFT * Math.max(1, clip.speed)) seekSlot(slot, position);
-    } else {
-      if (!element.paused) element.pause();
+      // The event that says so can be missed.
+      if (!slot.started && !element.seeking && element.currentTime > position + 0.05) slot.started = true;
+      if (slot.fade) continue;
+      slot.output?.setGain(active && slot.started && !element.seeking ? gainAt(clip, tick) : 0);
+      // The clock follows the leader. Anything else that is far out jumps once, to where it will be needed.
+      const isLate = Math.abs(element.currentTime - position) > MAX_DRIFT * Math.max(1, clip.speed);
+      if (active && slot !== leader && slot.started && !element.seeking && isLate && performance.now() - slot.jumpedAt > JUMP_REST_MS) {
+        slot.jumpedAt = performance.now();
+        const target = position + (FADE_MS / 1000 + jumpDelay) * clip.speed;
+        afterFade(slot, () => {
+          slot.jumpedAt = performance.now();
+          seekSlot(slot, target);
+        });
+      }
+    } else if (!element.paused) {
+      slot.want = position;
       // Playback moved the element on, so its last seek no longer says where it is.
+      slot.sent = -1;
+      if (!slot.fade || !slot.started) stop(slot, () => sendSeek(slot));
+    } else {
       if (stopped) slot.sent = -1;
       seekSlot(slot, position);
     }
   }
+}
+
+/**
+ * How many seconds the sound and picture are behind this moment. `wait` means they have
+ * not begun yet. Null means nothing is playing that could be followed.
+ *
+ * The clock follows the media because the reverse does not work on a phone: jumping to
+ * catch up takes time, so the element is late again and jumps again, with a click each time.
+ */
+export function behind(project: Project, tick: number): number | 'wait' | null {
+  const runners = slots.flatMap((slot) => {
+    const clip = project.clips.find((other) => other.id === slot.clipId);
+    return clip && isTimed(clip) && isActive(project, clip, tick) && !isReversed(clip) && !slot.element.paused && !slot.element.ended ? [{ slot, clip }] : [];
+  });
+  const rank = ({ slot }: { slot: Slot }) => (slot.started ? 4 : 0) + (slot === leader ? 2 : 0) + (slot.kind === 'audio' ? 1 : 0);
+  const first = runners.sort((a, b) => rank(b) - rank(a))[0];
+  leader = first?.slot ?? null;
+  if (!first) return null;
+  const { slot, clip } = first;
+  if (!slot.started || slot.element.seeking) return performance.now() - Math.max(slot.askedAt, slot.jumpedAt) < MOST_WAIT_MS ? 'wait' : null;
+  return toSeconds(tick - clip.start - (slot.element.currentTime * TICKS_PER_SECOND - clip.sourceStart) / clip.speed);
 }
 
 /** Mute changes apply at once, even during playback. */

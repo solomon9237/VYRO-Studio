@@ -29,10 +29,15 @@ export function Ruler({ scroller, origin, gutter, width: total, zoom, scrub }: R
     const draw = () => {
       const width = Math.max(1, box.clientWidth - gutter);
       const ratio = devicePixelRatio;
-      canvas.width = width * ratio;
-      canvas.height = RULER_HEIGHT * ratio;
-      canvas.style.width = `${width}px`;
-      ctx.scale(ratio, ratio);
+      // Setting the size clears and rebuilds the canvas, which is too slow to do on every scroll.
+      if (canvas.width !== Math.round(width * ratio)) {
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(RULER_HEIGHT * ratio);
+        canvas.style.width = `${width}px`;
+      }
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, width, RULER_HEIGHT);
       ctx.font = '11px "Fira Sans", sans-serif';
       ctx.fillStyle = '#b0a99b';
       ctx.textAlign = scrub ? 'left' : 'center';

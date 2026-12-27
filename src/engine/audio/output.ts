@@ -4,10 +4,14 @@
  */
 export interface Output {
   setGain: (level: number) => void;
+  /** Fades to nothing within `FADE_MS`, because sound that stops at once makes a click. */
+  silence: () => void;
 }
 
 /** Long enough to hide steps between frames, short enough to follow a fade. */
 const SMOOTHING_S = 0.015;
+const SILENCE_S = 0.008;
+export const FADE_MS = 45;
 
 let context: AudioContext | null = null;
 
@@ -34,16 +38,15 @@ export function connectSound(element: HTMLMediaElement): Output {
       context.createMediaElementSource(element).connect(gain).connect(destination);
       const audio = context;
       let last = -1;
-      return {
-        setGain: (level) => {
-          if (level === last) return;
-          last = level;
-          gain.gain.setTargetAtTime(level, audio.currentTime, SMOOTHING_S);
-        },
+      const setLevel = (level: number, smoothing: number) => {
+        if (level === last) return;
+        last = level;
+        gain.gain.setTargetAtTime(level, audio.currentTime, smoothing);
       };
+      return { setGain: (level) => setLevel(level, SMOOTHING_S), silence: () => setLevel(0, SILENCE_S) };
     } catch (error) {
       console.error('Sound could not be connected', error);
     }
   }
-  return { setGain: (level) => { element.volume = Math.min(1, level); } };
+  return { setGain: (level) => { element.volume = Math.min(1, level); }, silence: () => { element.volume = 0; } };
 }

@@ -1,6 +1,9 @@
+import { whenIdle } from '../idle.ts';
+
 /** Small pictures taken along a video, side by side in one image, for drawing on its clips. */
-export interface Filmstrip {
-  url: string;
+export interface Filmstrip<Image = string> {
+  /** An address for drawing, or the image itself for storing. */
+  image: Image;
   count: number;
   /** Seconds between pictures. */
   step: number;
@@ -22,7 +25,7 @@ function next(element: HTMLVideoElement, event: string): Promise<void> {
 }
 
 /** `isWanted` is asked before each picture, so that work stops when the file is closed. */
-export async function makeFilmstrip(url: string, duration: number, isWanted: () => boolean): Promise<Filmstrip | null> {
+export async function makeFilmstrip(url: string, duration: number, isWanted: () => boolean): Promise<Filmstrip<Blob> | null> {
   const count = Math.max(1, Math.min(MOST, Math.ceil(duration / SHORTEST_STEP)));
   const step = duration / count;
   const canvas = document.createElement('canvas');
@@ -42,6 +45,7 @@ export async function makeFilmstrip(url: string, duration: number, isWanted: () 
     const { videoWidth: width, videoHeight: height } = video;
     const side = Math.min(width, height);
     for (let i = 0; i < count; i += 1) {
+      await whenIdle();
       if (!isWanted()) return null;
       const sought = next(video, 'seeked');
       video.currentTime = (i + 0.5) * step;
@@ -54,5 +58,5 @@ export async function makeFilmstrip(url: string, duration: number, isWanted: () 
     video.load();
   }
   const image = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.7));
-  return image && { url: URL.createObjectURL(image), count, step };
+  return image && { image, count, step };
 }

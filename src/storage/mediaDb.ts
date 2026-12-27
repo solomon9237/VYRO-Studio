@@ -1,3 +1,4 @@
+import type { Filmstrip } from '../engine/media/filmstrip.ts';
 import { finished, openDb, settle } from './db.ts';
 import { asFile, storeFiles } from './storedFile.ts';
 import type { Stored } from './storedFile.ts';
@@ -40,6 +41,23 @@ export async function loadWaveform(id: string): Promise<Uint8Array | null> {
   return (await settle<Uint8Array | undefined>(store.get(id))) ?? null;
 }
 
+/** Kept beside the waveform, as both are drawn on clips and made again if lost. */
+export const filmstripKey = (id: string): string => `${id}/filmstrip`;
+
+export async function saveFilmstrip(id: string, { image, count, step }: Filmstrip<Blob>): Promise<void> {
+  // Plain data, because Safari's private windows cannot store files.
+  const stored = { image: { type: image.type, data: await image.arrayBuffer() }, count, step };
+  const transaction = (await openDb()).transaction('waveforms', 'readwrite');
+  transaction.objectStore('waveforms').put(stored, filmstripKey(id));
+  await finished(transaction);
+}
+
+export async function loadFilmstrip(id: string): Promise<Filmstrip<Blob> | null> {
+  const store = (await openDb()).transaction('waveforms').objectStore('waveforms');
+  const stored = await settle<Filmstrip<Stored> | undefined>(store.get(filmstripKey(id)));
+  return stored ? { ...stored, image: asFile(stored.image) } : null;
+}
+
 /**
  * Frees files that no saved project uses. Deleting from the library only edits the
  * project, so undo can bring a file back. Files under a day old are kept in case
@@ -59,6 +77,7 @@ export async function clearUnusedMedia(): Promise<void> {
     if (!used.has(record.id) && Date.now() - record.addedAt > DAY_MS) {
       cursor.delete();
       transaction.objectStore('waveforms').delete(record.id);
+      transaction.objectStore('waveforms').delete(filmstripKey(record.id));
     }
     cursor.continue();
   };

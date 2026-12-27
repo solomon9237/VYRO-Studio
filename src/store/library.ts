@@ -3,10 +3,11 @@ import { createId } from '../core/project.ts';
 import { floorToFrame, TICKS_PER_SECOND, toSeconds } from '../core/time.ts';
 import { makeFilmstrip } from '../engine/media/filmstrip.ts';
 import type { Filmstrip } from '../engine/media/filmstrip.ts';
+import { whenIdle } from '../engine/idle.ts';
 import { measurePeaks } from '../engine/audio/peaks.ts';
 import { kindOf, probeFile } from '../engine/media/probe.ts';
 import type { Probe } from '../engine/media/probe.ts';
-import { clearUnusedMedia, loadMedia, loadWaveform, saveMedia, saveWaveform } from '../storage/mediaDb.ts';
+import { clearUnusedMedia, loadFilmstrip, loadMedia, loadWaveform, saveFilmstrip, saveMedia, saveWaveform } from '../storage/mediaDb.ts';
 import type { MediaAsset } from '../types/project.ts';
 import { createStore } from './createStore.ts';
 import { actions, getProject } from './editor.ts';
@@ -57,7 +58,7 @@ async function open(id: string, file: File, url: string, thumbnail: Blob | null)
   const opened = { url, thumbnailUrl: thumbnail && URL.createObjectURL(thumbnail) };
   setFile(id, { ...opened, copy: 'saving' });
   if (previous) release(previous);
-  if (kindOf(file) === 'video') queueFilmstrip(id, url);
+  if (kindOf(file) === 'video') queueFilmstrip(id, url, true);
   if (kindOf(file) !== 'image') queueWaveform(id, file, true);
   try {
     await saveMedia({ id, file, thumbnail, addedAt: Date.now() });
@@ -73,16 +74,18 @@ async function open(id: string, file: File, url: string, thumbnail: Blob | null)
 
 let measuring: Promise<void> = Promise.resolve();
 
-function queueFilmstrip(id: string, url: string): void {
+function queueFilmstrip(id: string, url: string, isNew: boolean): void {
   const isWanted = () => library.get().files[id]?.url === url;
   measuring = measuring.then(async () => {
     const asset = findAsset(getProject(), id);
     if (!asset || !isWanted()) return;
     // Without a strip, clips show the file's single picture instead.
-    const strip = await makeFilmstrip(url, toSeconds(asset.duration), isWanted).catch(() => null);
-    if (!strip) return;
-    if (!isWanted()) return URL.revokeObjectURL(strip.url);
-    library.set({ strips: { ...library.get().strips, [id]: strip } });
+    let strip = isNew ? null : await loadFilmstrip(id).catch(() => null);
+    if (!strip) {
+      strip = await makeFilmstrip(url, toSeconds(asset.duration), isWanted).catch(() => null);
+      if (strip) await saveFilmstrip(id, strip).catch(() => undefined);
+    }
+    if (strip && isWanted()) library.set({ strips: { ...library.get().strips, [id]: { ...strip, image: URL.createObjectURL(strip.image) } } });
   });
 }
 
@@ -93,6 +96,7 @@ function queueWaveform(id: string, file: Blob, isNew: boolean): void {
     try {
       let peaks = isNew ? null : await loadWaveform(id);
       if (!peaks) {
+        await whenIdle();
         peaks = await measurePeaks(file);
         if (!peaks) return;
         await saveWaveform(id, peaks).catch(() => undefined);
@@ -174,7 +178,7 @@ export async function relinkFile(id: string, file: File): Promise<void> {
 /** Lets go of the current project's files before another project opens. */
 export function closeFiles(): void {
   for (const file of Object.values(library.get().files)) release(file);
-  for (const strip of Object.values(library.get().strips)) URL.revokeObjectURL(strip.url);
+  for (const strip of Object.values(library.get().strips)) URL.revokeObjectURL(strip.image);
   library.set({ files: {}, peaks: {}, strips: {}, problems: [] });
 }
 
@@ -187,7 +191,7 @@ export async function restoreFiles(): Promise<void> {
   }
   library.set({ files });
   const timed = new Set(getProject().media.filter((asset) => asset.kind !== 'image').map((asset) => asset.id));
-  for (const { kind, id } of getProject().media) if (kind === 'video' && files[id]) queueFilmstrip(id, files[id].url);
+  for (const { kind, id } of getProject().media) if (kind === 'video' && files[id]) queueFilmstrip(id, files[id].url, false);
   for (const { id, file } of records) if (timed.has(id)) queueWaveform(id, file, false);
   void clearUnusedMedia().catch((error: unknown) => console.error('Unused files could not be cleared', error));
 }

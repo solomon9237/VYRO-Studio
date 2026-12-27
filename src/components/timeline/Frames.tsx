@@ -32,7 +32,7 @@ export const Frames = memo(function Frames({ clip, strip, thumbnailUrl, size, zo
       const seconds = toSeconds(sourceAt(clip, clip.start + pixelsToTicks((i + 0.5) * size, zoom), 1));
       const index = Math.min(strip.count - 1, Math.max(0, Math.floor(seconds / strip.step)));
       style = {
-        backgroundImage: `url(${strip.url})`,
+        backgroundImage: `url(${strip.image})`,
         backgroundSize: `${STRIP_COLUMNS * size}px auto`,
         backgroundPosition: `${-(index % STRIP_COLUMNS) * size}px ${-Math.floor(index / STRIP_COLUMNS) * size}px`,
       };

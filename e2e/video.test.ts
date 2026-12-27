@@ -86,3 +86,35 @@ test('an export can be cancelled', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Export video' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+test('a device that starts slowly plays without jumping', async ({ page }) => {
+  await page.addInitScript(() => {
+    const report = { jumps: 0 };
+    Object.assign(window, { report });
+    const media = HTMLMediaElement.prototype;
+    const time = Object.getOwnPropertyDescriptor(media, 'currentTime')!;
+    const paused = Object.getOwnPropertyDescriptor(media, 'paused')!;
+    const { play, pause } = media;
+    const waiting = new WeakMap<HTMLMediaElement, number>();
+    Object.defineProperty(media, 'currentTime', { get: time.get, set(this: HTMLMediaElement, value) { if (!this.paused) report.jumps += 1; time.set!.call(this, value); } });
+    Object.defineProperty(media, 'paused', { get(this: HTMLMediaElement) { return !waiting.has(this) && paused.get!.call(this); } });
+    media.play = function () {
+      return new Promise((resolve, reject) => {
+        waiting.set(this, window.setTimeout(() => { waiting.delete(this); play.call(this).then(resolve, reject); }, 350));
+      });
+    };
+    media.pause = function () { clearTimeout(waiting.get(this)); waiting.delete(this); pause.call(this); };
+  });
+  await openApp(page);
+  await importFiles(page, 'flash.mp4');
+  await addToTimeline(page, 'flash.mp4');
+  await addToTimeline(page, 'flash.mp4');
+  await page.getByRole('button', { name: 'Go to start' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.waitForTimeout(5500);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.waitForTimeout(300);
+  const { jumps } = await page.evaluate(() => (window as unknown as { report: { jumps: number } }).report);
+  // Each jump is a click in the sound and a stutter in the picture.
+  expect(jumps).toBe(0);
+});

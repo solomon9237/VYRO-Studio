@@ -48,6 +48,7 @@ export function useClipDrag(surface: Surface) {
     const edge = mode === 'end' ? clip.start + clip.duration : clip.start;
     const grabbedAt = locate(surface, origin.x, origin.y).tick - edge;
     let active = false;
+    let moved = false;
     const ripple = preferences.get().closeGaps && isMainClip(base, clip);
     /** How far the timeline is pushed aside to keep a clip's end still while its start is trimmed. */
     let nudge = 0;
@@ -91,7 +92,9 @@ export function useClipDrag(surface: Surface) {
     };
 
     const tickScroll = () => {
-      if (scrollAtEdges(surface, point.x, point.y)) update();
+      // Phones report touches more often than the screen is drawn, so changes are made once per frame.
+      if (scrollAtEdges(surface, point.x, point.y) || moved) update();
+      moved = false;
       request = requestAnimationFrame(tickScroll);
     };
 
@@ -106,7 +109,7 @@ export function useClipDrag(surface: Surface) {
         actions.select({ type: 'clip', id: clip.id });
         request = requestAnimationFrame(tickScroll);
       }
-      update();
+      moved = true;
     };
 
     const finish = (keep: boolean) => {
@@ -117,6 +120,7 @@ export function useClipDrag(surface: Surface) {
       removeEventListener('keydown', onKey, true);
       cancel.current = null;
       if (!active) return;
+      if (keep && moved) update();
       setNudge(0);
       if (!keep) actions.drag(base, gesture);
       actions.endDrag(base, gesture);

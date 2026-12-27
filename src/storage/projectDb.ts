@@ -1,6 +1,7 @@
 import type { BackupFile } from '../core/backup.ts';
 import { parseProject } from '../core/project.ts';
 import type { Project } from '../types/project.ts';
+import { filmstripKey } from './mediaDb.ts';
 import { finished, openDb, settle } from './db.ts';
 import { asFile, storeFiles } from './storedFile.ts';
 import type { Stored } from './storedFile.ts';
@@ -74,6 +75,7 @@ export async function deleteProject(id: string): Promise<void> {
     if (used.has(mediaId)) continue;
     transaction.objectStore('media').delete(mediaId);
     transaction.objectStore('waveforms').delete(mediaId);
+    transaction.objectStore('waveforms').delete(filmstripKey(mediaId));
   }
   projects.delete(id);
   transaction.objectStore('covers').delete(id);
