@@ -1,4 +1,4 @@
-import { Maximize, Minimize, Pause, Play, SkipBack, SkipForward, StepBack, StepForward } from 'lucide-react';
+import { Maximize, Minimize, Pause, Play, Redo2, SkipBack, SkipForward, StepBack, StepForward, Undo2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { projectDuration } from '../../core/operations.ts';
 import { ASPECTS } from '../../core/project.ts';
@@ -27,7 +27,39 @@ function CurrentTime() {
 
 const SELECT = 'h-8 rounded-md bg-raised px-1.5 text-sm text-dim hover:text-ink pointer-coarse:h-10';
 
-export function Transport({ full, onToggleFull }: { full: boolean; onToggleFull: () => void }) {
+/** The phone version has large buttons and leaves format and quality to their own screens. */
+function CompactTransport({ full, onToggleFull }: { full: boolean; onToggleFull: () => void }) {
+  const playing = useStore(playback, (state) => state.playing);
+  const duration = useStore(editor, (state) => projectDuration(selectProject(state)));
+  const frameRate = useStore(editor, (state) => selectProject(state).frameRate);
+  const canUndo = useStore(editor, (state) => state.history.past.length > 0);
+  const canRedo = useStore(editor, (state) => state.history.future.length > 0);
+  return (
+    <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center bg-stage px-2 py-0.5">
+      <p className="pl-1 text-xs whitespace-nowrap text-dim tabular-nums">
+        <CurrentTime /> / {formatTimecode(duration, frameRate)}
+      </p>
+      <div className="flex items-center">
+        <span className="contents max-[359px]:hidden"><IconButton icon={StepBack} label="Previous frame" onClick={() => stepFrames(-1)} /></span>
+        <button type="button" aria-label={playing ? 'Pause' : 'Play'} aria-disabled={duration === 0 || undefined} data-tip={duration === 0 ? 'Add something to the timeline first' : undefined} onClick={() => duration > 0 && togglePlay()} className={`grid size-11 place-items-center ${duration === 0 ? 'text-dim/40' : 'text-ink active:text-gold'}`}>
+          {playing ? <Pause size={24} aria-hidden /> : <Play size={24} aria-hidden />}
+        </button>
+        <span className="contents max-[359px]:hidden"><IconButton icon={StepForward} label="Next frame" onClick={() => stepFrames(1)} /></span>
+      </div>
+      <div className="flex justify-end">
+        <IconButton icon={Undo2} label="Undo" onClick={actions.undo} disabledReason={!canUndo && 'Nothing to undo'} />
+        <IconButton icon={Redo2} label="Redo" onClick={actions.redo} disabledReason={!canRedo && 'Nothing to redo'} />
+        <IconButton icon={full ? Minimize : Maximize} label={full ? 'Exit full screen' : 'Full screen'} onClick={onToggleFull} />
+      </div>
+    </div>
+  );
+}
+
+export function Transport({ compact, ...props }: { compact: boolean; full: boolean; onToggleFull: () => void }) {
+  return compact ? <CompactTransport {...props} /> : <WideTransport {...props} />;
+}
+
+function WideTransport({ full, onToggleFull }: { full: boolean; onToggleFull: () => void }) {
   const playing = useStore(playback, (state) => state.playing);
   const duration = useStore(editor, (state) => projectDuration(selectProject(state)));
   const frameRate = useStore(editor, (state) => selectProject(state).frameRate);

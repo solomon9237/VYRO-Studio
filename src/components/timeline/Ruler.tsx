@@ -6,13 +6,18 @@ import { pixelsToTicks, RULER_HEIGHT, rulerStep } from './geometry.ts';
 
 interface RulerProps {
   scroller: RefObject<HTMLDivElement | null>;
-  headerWidth: number;
-  contentWidth: number;
+  /** Pixels from the left of the content to time zero. */
+  origin: number;
+  /** Width of anything fixed over the left side. */
+  gutter: number;
+  width: number;
   zoom: number;
+  /** Where the timeline slides under a fixed playhead, a drag here scrolls it like anywhere else. */
+  scrub: boolean;
 }
 
 /** Only the visible part is drawn, so an hour-long project costs the same as a short one. */
-export function Ruler({ scroller, headerWidth, contentWidth, zoom }: RulerProps) {
+export function Ruler({ scroller, origin, gutter, width: total, zoom, scrub }: RulerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -22,7 +27,7 @@ export function Ruler({ scroller, headerWidth, contentWidth, zoom }: RulerProps)
     if (!canvas || !box || !ctx) return;
 
     const draw = () => {
-      const width = Math.max(1, box.clientWidth - headerWidth);
+      const width = Math.max(1, box.clientWidth - gutter);
       const ratio = devicePixelRatio;
       canvas.width = width * ratio;
       canvas.height = RULER_HEIGHT * ratio;
@@ -30,14 +35,21 @@ export function Ruler({ scroller, headerWidth, contentWidth, zoom }: RulerProps)
       ctx.scale(ratio, ratio);
       ctx.font = '11px "Fira Sans", sans-serif';
       ctx.fillStyle = '#b0a99b';
+      ctx.textAlign = scrub ? 'left' : 'center';
       const step = rulerStep(zoom);
-      const minor = step / 5;
-      for (let i = Math.floor(box.scrollLeft / zoom / minor); i * minor * zoom < box.scrollLeft + width; i += 1) {
-        const x = Math.round(i * minor * zoom - box.scrollLeft);
-        const major = i % 5 === 0;
-        ctx.globalAlpha = major ? 0.9 : 0.35;
-        ctx.fillRect(x, RULER_HEIGHT - (major ? 9 : 5), 1, major ? 9 : 5);
-        if (major) ctx.fillText(formatClock(i * minor), x + 4, 13);
+      const minor = step / (scrub ? 5 : 2);
+      const perStep = Math.round(step / minor);
+      // Time at the left edge of what is drawn.
+      const shift = origin - gutter - box.scrollLeft;
+      for (let i = Math.max(0, Math.floor(-shift / zoom / minor)); i * minor * zoom + shift < width + 30; i += 1) {
+        const x = Math.round(i * minor * zoom + shift);
+        const major = i % perStep === 0;
+        ctx.globalAlpha = major ? 0.9 : 0.4;
+        if (scrub) {
+          ctx.fillRect(x, RULER_HEIGHT - (major ? 9 : 5), 1, major ? 9 : 5);
+          if (major) ctx.fillText(formatClock(i * minor), x + 4, 13);
+        } else if (major) ctx.fillText(formatClock(i * minor), x, 18);
+        else ctx.fillRect(x - 1, 13, 2, 2);
       }
     };
     draw();
@@ -49,20 +61,22 @@ export function Ruler({ scroller, headerWidth, contentWidth, zoom }: RulerProps)
       observer.disconnect();
       box.removeEventListener('scroll', draw);
     };
-  }, [scroller, headerWidth, zoom]);
+  }, [scroller, origin, gutter, zoom, scrub]);
 
-  const scrub = (event: PointerEvent<HTMLDivElement>) =>
+  const moveTo = (event: PointerEvent<HTMLDivElement>) =>
     seek(pixelsToTicks(event.clientX - event.currentTarget.getBoundingClientRect().left, zoom));
 
+  const canvas = <canvas ref={canvasRef} aria-hidden className="pointer-events-none sticky block" style={{ left: gutter, height: RULER_HEIGHT }} />;
+  if (!scrub) return <div style={{ width: total, height: RULER_HEIGHT }}>{canvas}</div>;
   return (
     <div
       aria-label="Time ruler. Drag to move the playhead"
-      onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); scrub(event); }}
-      onPointerMove={(event) => event.currentTarget.hasPointerCapture(event.pointerId) && scrub(event)}
+      onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); moveTo(event); }}
+      onPointerMove={(event) => event.currentTarget.hasPointerCapture(event.pointerId) && moveTo(event)}
       className="cursor-col-resize touch-none bg-panel"
-      style={{ width: contentWidth, height: RULER_HEIGHT }}
+      style={{ width: total, height: RULER_HEIGHT }}
     >
-      <canvas ref={canvasRef} aria-hidden className="pointer-events-none sticky block" style={{ left: headerWidth, height: RULER_HEIGHT }} />
+      {canvas}
     </div>
   );
 }

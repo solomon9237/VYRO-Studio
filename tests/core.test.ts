@@ -11,6 +11,7 @@ import { parseSubtitles, splitScript } from '../src/core/captions.ts';
 import { joinsOf, spanOf, transitionTarget } from '../src/core/transitions.ts';
 import { motionAt, transformAt } from '../src/core/visual.ts';
 import type { VisibleClip } from '../src/core/visual.ts';
+import { closeGaps, reorderMain, rippleTrim } from '../src/core/ripple.ts';
 import { typedAt, wordAt } from '../src/engine/drawText.ts';
 import { snap, snapTargets } from '../src/core/snapping.ts';
 import { amend, closeGesture, record, redo, startHistory, undo } from '../src/store/history.ts';
@@ -511,4 +512,60 @@ test('a backup restores the project and every file exactly', async () => {
   await assert.rejects(readBackup(backup.slice(0, 60)), /incomplete/);
   await assert.rejects(readBackup(new Blob(['a video, not a backup'])), /not a VYRO Studio backup/);
   await assert.rejects(readBackup(new Blob([])), /not a VYRO Studio backup/);
+});
+
+/** Three videos end to end on the main track, of 4, 4 and 4 seconds, and a title over the last. */
+function mainVideo() {
+  let project = withMedia();
+  const ids: string[] = [];
+  for (let i = 0; i < 3; i += 1) {
+    const added = ops.addMediaClip(project, ops.mainEnd(project), 'v')!;
+    project = ops.setClipTiming(added.project, added.clipId, { duration: 4 * S });
+    ids.push(added.clipId);
+  }
+  const title = ops.addTextClip(project, 9 * S, style);
+  return { project: title.project, ids: ids as [string, string, string], title: title.clipId };
+}
+const startsOf = (project: ReturnType<typeof createProject>, ids: string[]) => ids.map((id) => ops.findClip(project, id)!.start / S);
+
+test('the main video closes up after a clip is deleted, and its titles follow', () => {
+  const { project, ids, title } = mainVideo();
+  assert.deepEqual(startsOf(project, [...ids, title]), [0, 4, 8, 9]);
+  const closed = closeGaps(project, ops.removeClip(project, ids[0]));
+  assert.deepEqual(startsOf(closed, [ids[1], ids[2], title]), [0, 4, 5]);
+});
+
+test('gaps left on purpose stay', () => {
+  const { project, ids } = mainVideo();
+  const apart = ops.moveClip(project, ids[2], { trackId: ops.findClip(project, ids[2])!.trackId, start: 20 * S });
+  assert.deepEqual(startsOf(closeGaps(apart, ops.removeClip(apart, ids[0])), [ids[1], ids[2]]), [0, 16]);
+});
+
+test('trimming the main video moves what follows, both shorter and longer', () => {
+  const { project, ids, title } = mainVideo();
+  const shorter = rippleTrim(project, ids[0], 'end', 1 * S);
+  assert.deepEqual(startsOf(shorter, [...ids, title]), [0, 1, 5, 6]);
+  assert.deepEqual(startsOf(rippleTrim(shorter, ids[0], 'end', 3 * S), [...ids, title]), [0, 3, 7, 8]);
+  const later = rippleTrim(project, ids[0], 'start', 1 * S);
+  const first = ops.findClip(later, ids[0])!;
+  assert.deepEqual([first.start, first.duration, isTimed(first) && first.sourceStart], [0, 3 * S, 1 * S]);
+  assert.deepEqual(startsOf(later, [...ids, title]), [0, 3, 7, 8]);
+  // The part that was cut can be pulled back, and no more than that.
+  assert.equal(ops.findClip(rippleTrim(later, ids[0], 'start', -5 * S), ids[0])!.duration, 4 * S);
+});
+
+test('main clips change places when dragged past each other', () => {
+  const { project, ids } = mainVideo();
+  assert.deepEqual(startsOf(reorderMain(project, ids[2], 0), ids), [4, 8, 0]);
+  assert.deepEqual(startsOf(reorderMain(project, ids[0], 5 * S), ids), [4, 0, 8]);
+  assert.equal(reorderMain(project, ids[1], 4.5 * S), project);
+});
+
+test('a picture can move in front of the main video and back', () => {
+  const { project, ids } = mainVideo();
+  const front = ops.switchLayer(project, ids[1]);
+  assert.ok(ops.isOverlay(front, ops.findClip(front, ids[1])!));
+  const back = ops.switchLayer(front, ids[1]);
+  assert.equal(ops.isOverlay(back, ops.findClip(back, ids[1])!), false);
+  assert.equal(ops.pictureUnder(front, 5 * S)?.id, ids[1]);
 });

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { DragEvent } from 'react';
-import { assetClipTicks, dropMediaClip, findAsset, findClip } from '../../core/operations.ts';
+import { assetClipTicks, dropMediaClip, findAsset, findClip, findTrack } from '../../core/operations.ts';
 import { snap, snapTargets } from '../../core/snapping.ts';
 import { pause, playback } from '../../engine/playback.ts';
 import { actions, getProject } from '../../store/editor.ts';
@@ -24,8 +24,8 @@ export function useMediaDrop(surface: Surface) {
     const project = getProject();
     const id = dragMedia.current();
     const asset = id ? findAsset(project, id) : undefined;
-    const { tick, row } = locate(surface, event.clientX, event.clientY);
-    const track = project.tracks[row];
+    const { tick, trackId } = locate(surface, event.clientX, event.clientY);
+    const track = findTrack(project, trackId);
     if (!asset || !track) return null;
     const duration = assetClipTicks(project, asset);
     const targets = preferences.get().snapping ? snapTargets(project, playback.get().tick, null) : [];

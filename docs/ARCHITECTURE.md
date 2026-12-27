@@ -46,6 +46,11 @@ Three requirements shape everything else:
 
 - Every step of a drag is worked out from the project as it was when the drag began. Clips it passes over are never changed, and the whole drag is one undo step.
 - A clip dropped where it does not fit settles in the nearest free space. Clips never overlap on a track.
+- Phones and computers have separate timelines over the same clip blocks, dragging and geometry. `TouchTimeline` keeps the playhead in the middle and slides the timeline under it. `Timeline` has fixed track headers and a ruler to drag.
+- The **main video** is the lowest video track. `ripple.ts` closes any gap an edit opens in it and moves later clips on other unlocked tracks along. Gaps that existed before the edit stay. A button on the timeline turns this off.
+- Clips show frames from `filmstrip.ts`: up to 60 small pictures per video, made in the background each time a project opens. Until then the file's single picture is used.
+- The phone toolbar opens one group of properties at a time. `ShownSections` hides the rest of the same properties panel, so each control exists once.
+- The app opens on the home screen. A refresh returns to the project this tab was editing.
 - On touch, tapping selects a clip and only a selected clip can be dragged, so swiping still scrolls the timeline.
 
 ### How picture and sound tools work
@@ -199,5 +204,7 @@ On a two-core machine with no graphics chip, in desktop Chrome:
 | **6. Export** | MP4 at 720p and 1080p, 30 and 60 fps, real progress, time left, cancel, share | **Built.** Files checked frame by frame with ffmpeg; still to confirm on real phones |
 | **7. Projects** | Project list, create, rename, reopen, duplicate, delete, backup file | **Built.** Refresh, browser crash and restore on a clean browser tested in desktop Chrome |
 | **8. Testing and speed** | Browser tests before every release, error screens, memory and speed checks | **Built.** No known data-loss bugs. Real phones are still to be tested |
+
+After Phase 8 the interface was redesigned for phones: a home screen, a centred playhead, video frames on clips, and a toolbar that follows the selection.
 
 Text clips were brought forward from Phase 5 in a basic form. They exercise the timeline, properties, undo, saving and preview together before video adds decoding to the mix. Autosave was brought forward from Phase 7 for the same reason.

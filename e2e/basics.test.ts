@@ -1,5 +1,5 @@
 import { expect, test } from 'playwright/test';
-import { expectColor, importFiles, media, addToTimeline, openApp, openTool, previewColor } from './helpers.ts';
+import { expectColor, importFiles, media, addToTimeline, openApp, openProjects, openTool, previewColor } from './helpers.ts';
 
 test('text can be added, edited, split, undone and kept after a refresh', async ({ page }) => {
   const errors = await openApp(page);
@@ -21,6 +21,16 @@ test('text can be added, edited, split, undone and kept after a refresh', async 
   await page.reload();
   await expect(clips).toHaveCount(1);
   expect(errors).toEqual([]);
+});
+
+test('a new video starts from its files and takes their shape', async ({ page }) => {
+  await page.goto('./');
+  await page.getByLabel('New video').setInputFiles(media('yellow.png'));
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await expect(page.getByRole('button', { name: 'Image clip: yellow.png' })).toHaveCount(1);
+  await expectColor(page, [255, 255, 0]);
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Open Untitled project' })).toBeVisible();
 });
 
 test('images are imported, filtered and drawn', async ({ page }) => {
@@ -62,7 +72,7 @@ test('projects can be created, duplicated, backed up, restored and deleted', asy
   await addToTimeline(page, 'yellow.png');
   await page.getByLabel('Project name').fill('Sunny');
   await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: 'All projects' }).click();
+  await openProjects(page);
   const names = page.locator('main li p.font-medium');
   await expect(names).toHaveText(['Sunny']);
 
@@ -87,7 +97,7 @@ test('projects can be created, duplicated, backed up, restored and deleted', asy
 
 test('a file that is not a backup is refused', async ({ page }) => {
   await openApp(page);
-  await page.getByRole('button', { name: 'All projects' }).click();
+  await openProjects(page);
   await page.locator('main input[type=file]').setInputFiles(media('yellow.png'));
   await expect(page.getByRole('alert')).toContainText('not a VYRO Studio backup');
 });
@@ -105,10 +115,11 @@ test('a crash in the interface can be recovered from', async ({ page }) => {
   await expect(page.getByText('Saved on this device')).toBeVisible();
   // Breaks something the projects screen needs while it is being drawn.
   await page.evaluate(() => { Intl.RelativeTimeFormat = class { constructor() { throw new Error('Pretend fault'); } } as unknown as typeof Intl.RelativeTimeFormat; });
-  await page.getByRole('button', { name: 'All projects' }).click();
+  await openProjects(page);
   await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible();
   await expect(page.getByText('Pretend fault')).toBeVisible();
   await page.getByRole('button', { name: 'Reload' }).click();
+  await page.getByRole('button', { name: 'Open Untitled project' }).click();
   await expect(page.getByRole('button', { name: 'Text clip: Add a title' })).toBeVisible();
 });
 

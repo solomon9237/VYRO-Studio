@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { canHold, findClip, isClipLocked, moveClip, trimClip } from '../../core/operations.ts';
+import { canHold, findClip, findTrack, isClipLocked, moveClip, trimClip } from '../../core/operations.ts';
 import { createId } from '../../core/project.ts';
+import { isMainClip, reorderMain, rippleTrim } from '../../core/ripple.ts';
 import { snap, snapTargets } from '../../core/snapping.ts';
 import { pause, playback } from '../../engine/playback.ts';
 import { actions, editor, getProject, selectedClipId } from '../../store/editor.ts';
 import { preferences } from '../../store/preferences.ts';
 import type { Clip } from '../../types/project.ts';
-import { locate, pixelsToTicks, scrollAtEdges, SNAP_DISTANCE } from './geometry.ts';
+import { locate, pixelsToTicks, scrollAtEdges, SNAP_DISTANCE, ticksToPixels } from './geometry.ts';
 import type { Surface } from './geometry.ts';
 
 export type DragMode = 'move' | 'start' | 'end';
@@ -47,19 +48,39 @@ export function useClipDrag(surface: Surface) {
     const edge = mode === 'end' ? clip.start + clip.duration : clip.start;
     const grabbedAt = locate(surface, origin.x, origin.y).tick - edge;
     let active = false;
+    const ripple = preferences.get().closeGaps && isMainClip(base, clip);
+    /** How far the timeline is pushed aside to keep a clip's end still while its start is trimmed. */
+    let nudge = 0;
+    const setNudge = (pixels: number) => {
+      nudge = pixels;
+      if (surface.content.current) surface.content.current.style.transform = pixels ? `translateX(${pixels}px)` : '';
+    };
     let request = 0;
     event.currentTarget.setPointerCapture(pointerId);
 
     const update = () => {
-      const { tick, row } = locate(surface, point.x, point.y);
-      const wanted = tick - grabbedAt;
+      const { tick, trackId: overId } = locate(surface, point.x, point.y);
+      const wanted = tick + pixelsToTicks(nudge, surface.zoom) - grabbedAt;
       const targets = preferences.get().snapping ? snapTargets(base, playback.get().tick, clip.id) : [];
       const edges = mode === 'move' ? [wanted, wanted + clip.duration] : [wanted];
       const { shift, at } = snap(edges, targets, pixelsToTicks(SNAP_DISTANCE, surface.zoom));
       const to = wanted + shift;
 
-      const over = base.tracks[row];
+      const over = findTrack(base, overId);
       const trackId = over && canHold(over, clip.kind) ? over.id : clip.trackId;
+      if (ripple && mode !== 'move') {
+        const next = rippleTrim(base, clip.id, mode, to);
+        const placed = findClip(next, clip.id);
+        if (mode === 'start' && placed) setNudge(ticksToPixels(clip.duration - placed.duration, surface.zoom));
+        actions.drag(next, gesture);
+        setDrag({ clipId: clip.id, homeTrackId: clip.trackId, mode, guide: null });
+        return;
+      }
+      if (ripple && trackId === clip.trackId) {
+        actions.drag(reorderMain(base, clip.id, wanted), gesture);
+        setDrag({ clipId: clip.id, homeTrackId: clip.trackId, mode, guide: null });
+        return;
+      }
       const next = mode === 'move' ? moveClip(base, clip.id, { trackId, start: to }) : trimClip(base, clip.id, mode, to);
       actions.drag(next, gesture);
 
@@ -96,8 +117,9 @@ export function useClipDrag(surface: Surface) {
       removeEventListener('keydown', onKey, true);
       cancel.current = null;
       if (!active) return;
+      setNudge(0);
       if (!keep) actions.drag(base, gesture);
-      actions.endDrag();
+      actions.endDrag(base, gesture);
       endedAt.current = performance.now();
       setDrag(null);
     };

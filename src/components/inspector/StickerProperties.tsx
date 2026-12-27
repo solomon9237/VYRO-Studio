@@ -12,7 +12,7 @@ export function StickerProperties({ clip }: { clip: StickerClip }) {
     <>
       {locked && <LockedNote />}
       {SHAPES[clip.symbol] && (
-        <Section title={SHAPES[clip.symbol]?.label ?? 'Shape'}>
+        <Section title="Shape">
           <ColorField label="Colour" value={clip.tint} disabled={locked} onChange={(tint) => actions.updateClip(clip.id, { tint }, `${clip.id}.tint`)} />
         </Section>
       )}

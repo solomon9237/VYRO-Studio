@@ -1,4 +1,4 @@
-import { AudioLines, Blend, Captions, Film, LayoutTemplate, SlidersHorizontal, Sparkles, Sticker, Type, WandSparkles } from 'lucide-react';
+import { AudioLines, Blend, Captions, Film, LayoutTemplate, Palette, Sparkles, Sticker, Type, WandSparkles } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { PanelId } from '../../store/ui.ts';
 
@@ -17,7 +17,7 @@ export const CATEGORIES: Category[] = [
   { id: 'stickers', label: 'Stickers', icon: Sticker },
   { id: 'effects', label: 'Effects', icon: Sparkles },
   { id: 'transitions', label: 'Transitions', icon: Blend },
-  { id: 'filters', label: 'Filters', icon: SlidersHorizontal },
+  { id: 'filters', label: 'Filters', icon: Palette },
   { id: 'captions', label: 'Captions', icon: Captions },
   { id: 'templates', label: 'Templates', icon: LayoutTemplate, upcoming: { phase: 'After launch', summary: 'Start from a ready-made layout and swap in your own clips.' } },
   { id: 'ai', label: 'AI tools', icon: WandSparkles, upcoming: { phase: 'After launch', summary: 'Tools that run on your own device, so they stay free and private.' } },

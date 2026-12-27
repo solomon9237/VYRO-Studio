@@ -1,10 +1,12 @@
 import * as ops from '../core/operations.ts';
 import type { Line } from '../core/captions.ts';
 import { createProject } from '../core/project.ts';
+import { closeGaps } from '../core/ripple.ts';
 import type { MediaAsset, Project, TrackKind, Transition } from '../types/project.ts';
 import { createStore } from './createStore.ts';
 import { amend, closeGesture, record, redo, startHistory, undo } from './history.ts';
 import type { History } from './history.ts';
+import { preferences } from './preferences.ts';
 
 export interface Selection {
   type: 'clip' | 'track';
@@ -32,9 +34,12 @@ export function selectedTrackId(state: EditorState): string | null {
   return selection?.type === 'track' && ops.findTrack(state.history.present, selection.id) ? selection.id : null;
 }
 
+const tidy = (before: Project, next: Project): Project =>
+  (preferences.get().closeGaps && next.clips !== before.clips ? closeGaps(before, next) : next);
+
 function apply(next: Project, gesture: string | null = null, selection = editor.get().selection): void {
   const { history } = editor.get();
-  editor.set({ history: record(history, next, gesture, Date.now()), selection });
+  editor.set({ history: record(history, tidy(history.present, next), gesture, Date.now()), selection });
 }
 
 export const actions = {
@@ -94,7 +99,7 @@ export const actions = {
     const result = ops.addMediaClip(getProject(), at, assetId, overlay);
     if (!result) return null;
     apply(result.project, null, { type: 'clip', id: result.clipId });
-    return ops.findClip(result.project, result.clipId)?.start ?? null;
+    return ops.findClip(getProject(), result.clipId)?.start ?? null;
   },
 
   dropMedia: (assetId: string, trackId: string, start: number) => {
@@ -117,8 +122,13 @@ export const actions = {
   /** Shows a drag as it happens. However long it lasts, the whole drag is one undo step. */
   drag: (next: Project, gesture: string) =>
     editor.set({ history: record(editor.get().history, next, gesture, Date.now(), Infinity) }),
-  endDrag: () => editor.set({ history: closeGesture(editor.get().history) }),
+  /** `before` is the project as it was when the drag began. */
+  endDrag: (before: Project, gesture: string) => {
+    actions.drag(tidy(before, getProject()), gesture);
+    editor.set({ history: closeGesture(editor.get().history) });
+  },
 
+  switchLayer: (id: string) => apply(ops.switchLayer(getProject(), id)),
   shiftTrack: (id: string, by: -1 | 1) => apply(ops.shiftTrack(getProject(), id, by)),
   addTrack: (kind: TrackKind) => {
     const { project, trackId } = ops.addTrack(getProject(), kind);

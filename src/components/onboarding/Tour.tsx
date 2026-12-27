@@ -1,14 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCompact } from '../../hooks/useMediaQuery.ts';
 import { useStore } from '../../store/createStore.ts';
 import { preferences } from '../../store/preferences.ts';
 import { ui } from '../../store/ui.ts';
 import { Button } from '../ui/controls.tsx';
 
-const STEPS = [
-  { target: 'tools', title: 'Pick a tool', body: 'Start with Media to bring in videos, images and music, then add text. Tools that are still being built say so.' },
-  { target: 'timeline', title: 'Arrange your video', body: 'Every clip sits on a track. Drag along the ruler to move through time. Tap a clip to select it, then drag it to move it or drag its ends to trim it.' },
+const STEPS: { target: string; when?: 'compact' | 'wide'; title: string; body: string }[] = [
+  { target: 'tools', title: 'Pick a tool', body: 'Add sound, text, captions and more from here. Select a clip and the tools for it appear.' },
+  { target: 'timeline', when: 'compact', title: 'Slide through your video', body: 'The white line marks the moment you see above. Slide the clips under it to move through time, and pinch to zoom. Tap a clip to select it, then drag it, or drag its gold ends to trim it.' },
+  { target: 'timeline', when: 'wide', title: 'Arrange your video', body: 'Every clip sits on a track. Drag along the ruler to move through time. Tap a clip to select it, then drag it to move it or drag its ends to trim it.' },
   { target: 'properties', title: 'Adjust what you selected', body: 'Size, colour, position and timing are here. With nothing selected, this panel sets the video format.' },
-  { target: 'preview', title: 'Check the result', body: 'The preview is drawn from your project as you edit. Press Space to play.' },
+  { target: 'preview', title: 'Check the result', body: 'The preview is drawn from your project as you edit, and exports look the same.' },
   { target: 'export', title: 'Your work stays with you', body: 'Projects save on this device as you go. Nothing is uploaded.' },
 ];
 
@@ -16,7 +18,8 @@ const find = (target: string) => document.querySelector(`[data-tour="${target}"]
 
 function TourSteps() {
   // The phone layout has no permanent properties panel, so skip steps without a target.
-  const [steps] = useState(() => STEPS.filter((step) => find(step.target)));
+  const compact = useCompact();
+  const [steps] = useState(() => STEPS.filter((step) => find(step.target) && (!step.when || (step.when === 'compact') === compact)));
   const [index, setIndex] = useState(0);
   const [box, setBox] = useState<DOMRect | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);

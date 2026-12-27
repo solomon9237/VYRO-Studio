@@ -1,6 +1,8 @@
 import { findAsset } from '../core/operations.ts';
 import { createId } from '../core/project.ts';
-import { floorToFrame, TICKS_PER_SECOND } from '../core/time.ts';
+import { floorToFrame, TICKS_PER_SECOND, toSeconds } from '../core/time.ts';
+import { makeFilmstrip } from '../engine/media/filmstrip.ts';
+import type { Filmstrip } from '../engine/media/filmstrip.ts';
 import { measurePeaks } from '../engine/audio/peaks.ts';
 import { kindOf, probeFile } from '../engine/media/probe.ts';
 import type { Probe } from '../engine/media/probe.ts';
@@ -23,10 +25,12 @@ interface LibraryState {
   importing: string[];
   /** Loudness over time, for drawing waveforms. Missing until measured. */
   peaks: Record<string, Uint8Array>;
+  /** Pictures along each video, for drawing on its clips. Missing until made. */
+  strips: Record<string, Filmstrip>;
   problems: { id: string; file: string; message: string }[];
 }
 
-export const library = createStore<LibraryState>({ files: {}, importing: [], peaks: {}, problems: [] });
+export const library = createStore<LibraryState>({ files: {}, importing: [], peaks: {}, strips: {}, problems: [] });
 
 function setFile(id: string, file: OpenFile): void {
   library.set({ files: { ...library.get().files, [id]: file } });
@@ -53,6 +57,7 @@ async function open(id: string, file: File, url: string, thumbnail: Blob | null)
   const opened = { url, thumbnailUrl: thumbnail && URL.createObjectURL(thumbnail) };
   setFile(id, { ...opened, copy: 'saving' });
   if (previous) release(previous);
+  if (kindOf(file) === 'video') queueFilmstrip(id, url);
   if (kindOf(file) !== 'image') queueWaveform(id, file, true);
   try {
     await saveMedia({ id, file, thumbnail, addedAt: Date.now() });
@@ -67,6 +72,19 @@ async function open(id: string, file: File, url: string, thumbnail: Blob | null)
 }
 
 let measuring: Promise<void> = Promise.resolve();
+
+function queueFilmstrip(id: string, url: string): void {
+  const isWanted = () => library.get().files[id]?.url === url;
+  measuring = measuring.then(async () => {
+    const asset = findAsset(getProject(), id);
+    if (!asset || !isWanted()) return;
+    // Without a strip, clips show the file's single picture instead.
+    const strip = await makeFilmstrip(url, toSeconds(asset.duration), isWanted).catch(() => null);
+    if (!strip) return;
+    if (!isWanted()) return URL.revokeObjectURL(strip.url);
+    library.set({ strips: { ...library.get().strips, [id]: strip } });
+  });
+}
 
 /** One at a time in the background, because decoding sound needs a lot of memory. */
 function queueWaveform(id: string, file: Blob, isNew: boolean): void {
@@ -110,8 +128,12 @@ async function withProbe(file: File, use: (probe: Probe, url: string) => void): 
   }
 }
 
-/** One at a time: phones run out of video decoders when several files open together. */
-export async function importFiles(list: Iterable<File>): Promise<void> {
+/**
+ * One at a time: phones run out of video decoders when several files open together.
+ * `onReady` receives each file's id as soon as it can be used. When it is given, a file
+ * that is already in the library is used again instead of being reported.
+ */
+export async function importFiles(list: Iterable<File>, onReady?: (id: string) => void): Promise<void> {
   const files = [...list];
   if (files.length === 0) return;
   dismissProblems();
@@ -120,14 +142,17 @@ export async function importFiles(list: Iterable<File>): Promise<void> {
   const home = getProject().id;
   for (const file of files) {
     if (getProject().id !== home) return;
-    if (getProject().media.some((asset) => asset.name === file.name && asset.size === file.size)) {
-      report(file.name, 'This file is already in your library.');
+    const existing = getProject().media.find((asset) => asset.name === file.name && asset.size === file.size);
+    if (existing) {
+      if (onReady) onReady(existing.id);
+      else report(file.name, 'This file is already in your library.');
       continue;
     }
     await withProbe(file, (probe, url) => {
       const asset: MediaAsset = { id: createId(), kind: probe.kind, name: file.name, ...facts(file, probe) };
       void open(asset.id, file, url, probe.thumbnail);
       actions.addAsset(asset);
+      onReady?.(asset.id);
     });
   }
 }
@@ -149,7 +174,8 @@ export async function relinkFile(id: string, file: File): Promise<void> {
 /** Lets go of the current project's files before another project opens. */
 export function closeFiles(): void {
   for (const file of Object.values(library.get().files)) release(file);
-  library.set({ files: {}, peaks: {}, problems: [] });
+  for (const strip of Object.values(library.get().strips)) URL.revokeObjectURL(strip.url);
+  library.set({ files: {}, peaks: {}, strips: {}, problems: [] });
 }
 
 /** Reopens the current project's files from this device. */
@@ -161,6 +187,7 @@ export async function restoreFiles(): Promise<void> {
   }
   library.set({ files });
   const timed = new Set(getProject().media.filter((asset) => asset.kind !== 'image').map((asset) => asset.id));
+  for (const { kind, id } of getProject().media) if (kind === 'video' && files[id]) queueFilmstrip(id, files[id].url);
   for (const { id, file } of records) if (timed.has(id)) queueWaveform(id, file, false);
   void clearUnusedMedia().catch((error: unknown) => console.error('Unused files could not be cleared', error));
 }

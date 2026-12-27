@@ -2,10 +2,9 @@ import { readBackup, writeBackup } from '../core/backup.ts';
 import { createId, createProject } from '../core/project.ts';
 import { renderCover } from '../engine/compositor.ts';
 import { pictureFor } from '../engine/media/mediaEngine.ts';
-import { playback, seek } from '../engine/playback.ts';
+import { pause, playback, seek } from '../engine/playback.ts';
 import { actions, editor, getProject } from '../store/editor.ts';
 import { closeFiles, library, restoreFiles } from '../store/library.ts';
-import { preferences } from '../store/preferences.ts';
 import { ui } from '../store/ui.ts';
 import type { CanvasSettings, Project } from '../types/project.ts';
 import { loadMedia } from './mediaDb.ts';
@@ -49,6 +48,26 @@ export async function saveNow(): Promise<void> {
   }
 }
 
+const EDITING = 'vyro-editing';
+
+/** Which project this tab is editing. A refresh returns to it, and a new visit starts at home. */
+function remember(id: string | null): void {
+  try {
+    if (id) sessionStorage.setItem(EDITING, id);
+    else sessionStorage.removeItem(EDITING);
+  } catch {
+    // Storage can be blocked. A refresh then goes home instead.
+  }
+}
+
+function remembered(): string | null {
+  try {
+    return sessionStorage.getItem(EDITING);
+  } catch {
+    return null;
+  }
+}
+
 /** Puts a project on screen. The caller must already hold its lock. */
 async function show(project: Project): Promise<void> {
   clearTimeout(timer);
@@ -57,8 +76,8 @@ async function show(project: Project): Promise<void> {
   lastSaved = project;
   coverAt = 0;
   actions.load(project);
-  preferences.set({ lastProject: project.id });
   await restoreFiles();
+  remember(project.id);
   ui.set({ view: 'editor', saveStatus: 'saved', sheet: null, dialog: null, hasProject: true });
 }
 
@@ -72,7 +91,10 @@ const UNSAVED = 'Your open project could not be saved, so it was kept open. Free
 const ELSEWHERE = 'This project is open in another tab. Close it there first.';
 
 export async function openProject(id: string): Promise<void> {
-  if (id === getProject().id && ui.get().hasProject) return ui.set({ view: 'editor' });
+  if (id === getProject().id && ui.get().hasProject) {
+    remember(id);
+    return ui.set({ view: 'editor' });
+  }
   if (!(await settleCurrent())) throw new Error(UNSAVED);
   if (!(await lockProject(id))) throw new Error(ELSEWHERE);
   const project = await loadProject(id);
@@ -89,10 +111,12 @@ export async function startProject(canvas?: Pick<CanvasSettings, 'aspect' | 'wid
   await show(project);
 }
 
-export async function showProjects(): Promise<void> {
+export async function showHome(): Promise<void> {
+  pause();
   await settleCurrent();
+  remember(null);
   await updateCover().catch(() => undefined);
-  ui.set({ view: 'projects', sheet: null, dialog: null });
+  ui.set({ view: 'home', homeTab: 'create', sheet: null, dialog: null });
 }
 
 /** Renames any saved project, including the one that is open. */
@@ -166,19 +190,13 @@ export async function restoreBackup(backup: Blob): Promise<void> {
 /** Opens the project used last, then saves shortly after each edit. */
 export async function startSession(): Promise<void> {
   lastSaved = getProject();
+  const id = remembered();
   try {
-    const saved = (await listProjects()).filter(({ project }) => project !== null);
-    const wanted = saved.find(({ id }) => id === preferences.get().lastProject) ?? saved[0];
-    if (wanted?.project) {
-      if (await lockProject(wanted.id)) await show(wanted.project);
-      else ui.set({ view: 'projects', hasProject: false });
-    } else if (saved.length === 0) {
-      // The first visit. The project is stored once something is added to it.
-      await lockProject(getProject().id);
-    }
+    const project = id && (await lockProject(id)) ? await loadProject(id) : null;
+    if (project) await show(project);
   } catch (error) {
-    console.error('Saved projects could not be read', error);
-    ui.set({ saveStatus: 'failed' });
+    // The home screen explains what is wrong with storage.
+    console.error('The last project could not be reopened', error);
   }
 
   let seen = getProject();

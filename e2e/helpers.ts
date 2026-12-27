@@ -3,11 +3,12 @@ import type { Page } from 'playwright/test';
 
 export const media = (name: string): string => `e2e/media/${name}`;
 
-/** Opens the app on a clean device and fails the test on any unexpected error. */
+/** Opens an empty vertical project on a clean device and fails the test on any unexpected error. */
 export async function openApp(page: Page): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('./');
+  await page.getByRole('button', { name: /^9:16/ }).click();
   await page.getByRole('button', { name: 'Skip' }).click();
   return errors;
 }
@@ -17,6 +18,11 @@ export const openTool = (page: Page, name: string): Promise<void> =>
 
 export async function importFiles(page: Page, ...names: string[]): Promise<void> {
   await page.getByRole('complementary', { name: 'Tool options' }).locator('input[type=file]').setInputFiles(names.map(media));
+}
+
+export async function openProjects(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
 }
 
 export const addToTimeline = (page: Page, name: string): Promise<void> =>

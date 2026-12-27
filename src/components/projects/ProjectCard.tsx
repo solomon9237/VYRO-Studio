@@ -1,9 +1,10 @@
-import { Archive, Copy, Film, Pencil, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Archive, Copy, Pencil, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { projectDuration } from '../../core/operations.ts';
 import { formatClock, toSeconds } from '../../core/time.ts';
 import type { SavedProject } from '../../storage/projectDb.ts';
 import { Button, IconButton } from '../ui/controls.tsx';
+import { Cover } from './Cover.tsx';
 
 export interface CardActions {
   open: () => void;
@@ -21,17 +22,6 @@ function changed(time: number): string {
   if (minutes < 24 * 60) return relative.format(-Math.round(minutes / 60), 'hour');
   if (minutes < 7 * 24 * 60) return relative.format(-Math.round(minutes / 1440), 'day');
   return new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-function Cover({ blob }: { blob: Blob | null }) {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!blob) return setUrl(null);
-    const next = URL.createObjectURL(blob);
-    setUrl(next);
-    return () => URL.revokeObjectURL(next);
-  }, [blob]);
-  return url ? <img src={url} alt="" className="absolute inset-0 size-full object-contain" /> : <Film size={28} aria-hidden className="text-dim" />;
 }
 
 export function ProjectCard({ saved, elsewhere, busy, actions }: { saved: SavedProject; elsewhere: boolean; busy: boolean; actions: CardActions }) {

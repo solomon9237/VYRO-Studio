@@ -6,14 +6,15 @@ import { Dialog } from '../ui/Dialog.tsx';
 import { Button, Row, Section, Segmented, Toggle } from '../ui/controls.tsx';
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
-  const { displayName, safeGuides, previewQuality } = useStore(preferences, (state) => state);
+  const { closeGaps, displayName, snapping, safeGuides, previewQuality } = useStore(preferences, (state) => state);
+  const editing = useStore(ui, (state) => state.view === 'editor');
   return (
     <Dialog title="Settings" onClose={onClose}>
       <Section title="Profile">
         <Row label="Your name">
           <input aria-label="Your name" value={displayName} maxLength={40} autoComplete="name" onChange={(event) => preferences.set({ displayName: event.target.value })} className="h-9 w-48 rounded-md bg-raised px-2.5 pointer-coarse:h-10" />
         </Row>
-        <p className="text-sm text-dim">There is no account. Your name and projects are stored only in this browser, and clearing its site data deletes them. Back up projects from the All projects screen.</p>
+        <p className="text-sm text-dim">There is no account. Your name and projects are stored only in this browser, and clearing its site data deletes them. Back up projects from the Projects screen.</p>
       </Section>
       <Section title="Preview">
         <Row label="Quality">
@@ -21,9 +22,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         </Row>
         <Toggle label="Show safe area guides" checked={safeGuides} onChange={(value) => preferences.set({ safeGuides: value })} />
       </Section>
+      <Section title="Timeline">
+        <Toggle label="Close gaps in the main video" checked={closeGaps} onChange={(value) => preferences.set({ closeGaps: value })} />
+        <Toggle label="Snap clips together" checked={snapping} onChange={(value) => preferences.set({ snapping: value })} />
+      </Section>
       <Section title="Help">
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => ui.set({ dialog: null, sheet: null, tour: true })}>Take the tour</Button>
+          {editing && <Button onClick={() => ui.set({ dialog: null, sheet: null, tour: true })}>Take the tour</Button>}
           <Button onClick={() => ui.set({ dialog: 'shortcuts' })}>Keyboard shortcuts</Button>
         </div>
       </Section>

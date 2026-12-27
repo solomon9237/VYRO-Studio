@@ -566,3 +566,31 @@ export function setAllTransitions(project: Project, trackId: string, transition:
     .filter((clip) => clip.trackId === trackId)
     .reduce((current, clip) => setTransition(current, clip.id, transition), project);
 }
+
+/** Where the main track ends, which is where new videos and images are added. */
+export function mainEnd(project: Project): number {
+  const main = project.tracks.findLast((track) => track.kind === 'video' && !track.locked && !track.hidden);
+  return project.clips.reduce((end, clip) => (clip.trackId === main?.id ? Math.max(end, clip.start + clip.duration) : end), 0);
+}
+
+/** The video or image on screen at this moment, the main one first. */
+export function pictureUnder(project: Project, tick: number): Clip | undefined {
+  const here = project.clips.filter((clip) => isPicture(clip) && clip.start <= tick && tick < clip.start + clip.duration);
+  return here.find((clip) => findTrack(project, clip.trackId)?.kind === 'video') ?? here[0];
+}
+
+export const isOverlay = (project: Project, clip: Clip): boolean => findTrack(project, clip.trackId)?.kind === 'overlay';
+
+/** Moves a picture between the main track and the layer in front of it. */
+export function switchLayer(project: Project, id: string): Project {
+  const clip = findClip(project, id);
+  if (!clip || !isPicture(clip) || isClipLocked(project, clip)) return project;
+  const toFront = !isOverlay(project, clip);
+  const { trackId, tracks } = toFront
+    ? roomyTrack(project, 'overlay', clip.start, clip.duration)
+    : { trackId: project.tracks.findLast((track) => track.kind === 'video' && !track.locked)?.id, tracks: project.tracks };
+  if (!trackId) return project;
+  const moved = moveClip({ ...project, tracks }, id, { trackId, start: clip.start });
+  // Full size in front would hide everything, and small on the main track leaves a border.
+  return updateTransform(moved, id, { x: 0, y: 0, scale: toFront ? OVERLAY_SCALE : 1 }, clip.start);
+}

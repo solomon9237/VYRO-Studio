@@ -69,7 +69,7 @@ function Stage() {
   );
 }
 
-export function Preview() {
+export function Preview({ compact }: { compact: boolean }) {
   const ref = useRef<HTMLElement>(null);
   const [full, setFull] = useState(false);
 
@@ -98,8 +98,8 @@ export function Preview() {
 
   return (
     <section ref={ref} aria-label="Preview" data-tour="preview" className={`flex min-h-0 min-w-0 flex-col bg-stage ${full ? 'fixed inset-0 z-40' : 'flex-1'}`}>
-      <div className={`flex min-h-0 flex-1 ${full ? '' : 'p-2 sm:p-4'}`}><Stage /></div>
-      <Transport full={full} onToggleFull={() => void toggleFull()} />
+      <div className={`flex min-h-0 flex-1 ${full ? '' : compact ? 'px-2 pt-1' : 'p-4'}`}><Stage /></div>
+      <Transport compact={compact} full={full} onToggleFull={() => void toggleFull()} />
     </section>
   );
 }

@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useId, useState } from 'react';
+import { createContext, useContext, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 
 interface IconButtonProps {
@@ -45,10 +45,16 @@ export function Button({ children, onClick, primary, danger, disabled }: {
   );
 }
 
+/** When set, only sections with these headings are shown. */
+export const ShownSections = createContext<string[] | null>(null);
+
 export function Section({ title, children }: { title: string; children: ReactNode }) {
+  const shown = useContext(ShownSections);
+  if (shown && !shown.includes(title)) return null;
   return (
     <section className="space-y-3 border-b border-line px-4 py-4 last:border-0">
-      <h3 className="text-sm font-medium">{title}</h3>
+      {/* On its own it would repeat the name of the tool. */}
+      <h3 className={shown?.length === 1 ? 'sr-only' : 'text-sm font-medium'}>{title}</h3>
       {children}
     </section>
   );
@@ -58,6 +64,9 @@ export function Section({ title, children }: { title: string; children: ReactNod
 const openFolds = new Set(['Sound']);
 
 export function Fold({ title, children }: { title: string; children: ReactNode }) {
+  const shown = useContext(ShownSections);
+  // Chosen on purpose, so there is nothing to unfold.
+  if (shown) return <Section title={title}>{children}</Section>;
   return (
     <details open={openFolds.has(title)} onToggle={(event) => { if (event.currentTarget.open) openFolds.add(title); else openFolds.delete(title); }} className="group border-b border-line last:border-0">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium outline-offset-[-2px] hover:bg-raised/50 [&::-webkit-details-marker]:hidden">

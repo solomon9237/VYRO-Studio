@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 interface ImportButtonProps {
   accept: string;
@@ -12,13 +12,25 @@ interface ImportButtonProps {
 export const ACCEPT_ALL = 'video/*,image/*,audio/*,.mov,.mkv';
 export const ACCEPT_AUDIO = 'audio/*,.mp3,.m4a,.wav,.ogg';
 
+interface FilePickerProps {
+  accept: string;
+  multiple?: boolean;
+  label?: string;
+  onFiles: (files: File[]) => void;
+  /** Must position the label, because the input fills it. */
+  className: string;
+  style?: CSSProperties;
+  children: ReactNode;
+}
+
 /** A real file input under a styled label, so it works with keyboards and phone pickers. */
-export function ImportButton({ accept, multiple, onFiles, quiet, children }: ImportButtonProps) {
+export function FilePicker({ accept, multiple, label, onFiles, className, style, children }: FilePickerProps) {
   return (
-    <label className={`relative flex min-h-11 items-center justify-center gap-2 rounded-md px-3 text-center text-sm font-medium transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold ${quiet ? 'bg-raised hover:bg-hover' : 'bg-gold text-stage hover:bg-glow'}`}>
+    <label className={`focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold ${className}`} style={style}>
       {children}
       <input
         type="file"
+        aria-label={label}
         accept={accept}
         multiple={multiple}
         onChange={(event) => {
@@ -31,4 +43,8 @@ export function ImportButton({ accept, multiple, onFiles, quiet, children }: Imp
       />
     </label>
   );
+}
+
+export function ImportButton({ quiet, ...picker }: ImportButtonProps) {
+  return <FilePicker {...picker} className={`relative flex min-h-11 items-center justify-center gap-2 rounded-md px-3 text-center text-sm font-medium transition-colors ${quiet ? 'bg-raised hover:bg-hover' : 'bg-gold text-stage hover:bg-glow'}`} />;
 }

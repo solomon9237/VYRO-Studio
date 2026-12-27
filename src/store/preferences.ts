@@ -7,14 +7,14 @@ export interface Preferences {
   previewQuality: PreviewQuality;
   safeGuides: boolean;
   snapping: boolean;
+  /** Keeps the main video in one piece when clips are trimmed, moved or deleted. */
+  closeGaps: boolean;
   tourSeen: boolean;
   pixelsPerSecond: number;
-  /** Opened again on the next visit. */
-  lastProject: string;
 }
 
 const KEY = 'vyro.preferences';
-const defaults: Preferences = { displayName: '', previewQuality: 1, safeGuides: false, snapping: true, tourSeen: false, pixelsPerSecond: 60, lastProject: '' };
+const defaults: Preferences = { displayName: '', previewQuality: 1, safeGuides: false, snapping: true, closeGaps: true, tourSeen: false, pixelsPerSecond: 60 };
 
 function read(): Preferences {
   try {
