@@ -1,5 +1,6 @@
 import { FolderOpen, LayoutTemplate, Orbit, Scissors, UserRound } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { useRef } from 'react';
 import type { ReactNode } from 'react';
 import { useStore } from '../../store/createStore.ts';
 import { ui } from '../../store/ui.ts';
@@ -10,6 +11,7 @@ import { AiTab } from './AiTab.tsx';
 import { EditTab } from './EditTab.tsx';
 import { HomeSheets } from './HomeSheets.tsx';
 import { MeTab } from './MeTab.tsx';
+import { PullToRefresh } from './PullToRefresh.tsx';
 import { TemplatesTab } from './TemplatesTab.tsx';
 
 const TABS: { id: HomeTab; label: string; icon: LucideIcon; body: ReactNode }[] = [
@@ -22,6 +24,7 @@ const TABS: { id: HomeTab; label: string; icon: LucideIcon; body: ReactNode }[] 
 
 export function HomeScreen() {
   const tab = useStore(ui, (state) => state.homeTab);
+  const area = useRef<HTMLElement>(null);
   const problem = useStore(ui, (state) => state.problem);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-stage">
@@ -30,7 +33,8 @@ export function HomeScreen() {
         <Logo size={32} />
         <p className="text-lg font-medium">VYRO Studio</p>
       </header>
-      <main key={tab} className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
+      <PullToRefresh key={`pull-${tab}`} area={area} />
+      <main key={tab} ref={area} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain scrollbar-thin">
         <div className="mx-auto max-w-3xl px-4 pt-2 pb-8">
           {problem && <p role="alert" className="mb-4 rounded-md bg-raised px-3 py-2.5 text-sm text-danger">{problem}</p>}
           {TABS.find(({ id }) => id === tab)?.body}

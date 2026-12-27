@@ -84,3 +84,30 @@ test('the video shape is chosen under Canvas', async ({ page }) => {
     await expect.poll(shape).toBeCloseTo(ratio, 1);
   }
 });
+
+test('dragging the home screen down refreshes the site', async ({ page, context }) => {
+  await page.goto('./');
+  await expect(page.getByLabel('New video')).toBeVisible();
+  const client = await context.newCDPSession(page);
+  let loads = 0;
+  page.on('load', () => loads++);
+  // A short drag, and a drag up, do nothing.
+  await touch(page, client, [[200, 200]], [[200, 250]]);
+  await touch(page, client, [[200, 600]], [[200, 300]]);
+  // Down again from further along the page only scrolls back.
+  await touch(page, client, [[200, 300]], [[200, 500]]);
+  expect(loads).toBe(0);
+  await page.locator('main').evaluate((main) => main.scrollTo(0, 0));
+
+  await page.getByRole('button', { name: 'Library', exact: true }).tap();
+  await touch(page, client, [[200, 300]], [[200, 560]]);
+  await expect.poll(() => loads).toBe(1);
+  await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
+
+  // Without a connection the page stays, instead of being replaced by an error.
+  await context.setOffline(true);
+  await touch(page, client, [[200, 300]], [[200, 560]]);
+  await expect(page.getByRole('alert')).toContainText('could not be refreshed');
+  expect(loads).toBe(1);
+  await context.setOffline(false);
+});

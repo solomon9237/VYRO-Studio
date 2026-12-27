@@ -1,5 +1,7 @@
 import { ui } from './store/ui.ts';
+import type { HomeTab } from './store/ui.ts';
 
+const TAB_KEY = 'vyro-tab';
 const DONE_KEY = 'vyro-updated-to';
 const LONG_AWAY_MS = 10 * 60_000;
 
@@ -27,7 +29,27 @@ async function update(): Promise<void> {
   location.reload();
 }
 
+/** Loads the newest version of the site again and stays on the same tab. False without a connection, which would leave a blank page. */
+export async function refresh(): Promise<boolean> {
+  const response = await fetch(location.pathname + location.search, { cache: 'no-cache', signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  if (!response?.ok) return false;
+  try {
+    sessionStorage.setItem(TAB_KEY, ui.get().homeTab);
+  } catch {
+    // It opens on the first tab then.
+  }
+  location.reload();
+  return true;
+}
+
 export function keepUpToDate(): void {
+  try {
+    const tab = sessionStorage.getItem(TAB_KEY) as HomeTab | null;
+    sessionStorage.removeItem(TAB_KEY);
+    if (tab) ui.set({ homeTab: tab });
+  } catch {
+    // Storage can be blocked.
+  }
   void update();
   let left = 0;
   document.addEventListener('visibilitychange', () => {
