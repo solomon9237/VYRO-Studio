@@ -30,7 +30,7 @@ test('images are imported, filtered and drawn', async ({ page }) => {
   await expectColor(page, [255, 255, 0]);
   await openTool(page, 'Filters');
   await page.getByRole('button', { name: 'Black and white' }).click();
-  const warning = page.getByText('This browser cannot draw filters and effects');
+  const warning = page.getByText('This browser cannot draw filters and effects').first();
   await expect.poll(async () => {
     // Test machines can lack graphics support. The app must then say so.
     if (await warning.isVisible()) return true;
