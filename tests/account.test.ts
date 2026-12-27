@@ -9,7 +9,7 @@ test('accounts stay off until both values are filled in', () => {
   assert.equal(parseConfig({ supabaseUrl: '', supabaseKey: '' }), null);
   assert.equal(parseConfig(null), null);
   assert.equal(parseConfig({ supabaseUrl: 'http://a.co', supabaseKey: 'k' }), null);
-  assert.deepEqual(parseConfig({ supabaseUrl: ' https://a.supabase.co/ ', supabaseKey: 'sb_publishable_1' }), { url: 'https://a.supabase.co', key: 'sb_publishable_1' });
+  assert.deepEqual(parseConfig({ supabaseUrl: ' https://a.supabase.co/ ', supabaseKey: 'sb_publishable_1' }), { url: 'https://a.supabase.co', key: 'sb_publishable_1', requireLogin: false });
 });
 
 test('secret keys are recognised and never published', async () => {

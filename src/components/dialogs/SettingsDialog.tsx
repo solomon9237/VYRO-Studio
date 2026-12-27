@@ -11,13 +11,14 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const { closeGaps, displayName, snapping, safeGuides, previewQuality } = useStore(preferences, (state) => state);
   const editing = useStore(ui, (state) => state.view === 'editor');
   const { status, user } = useStore(account, (state) => state);
+  const hasAccounts = status === 'in' || status === 'out';
   return (
     <Dialog title="Settings" onClose={onClose}>
       <Section title="Profile">
         <Row label="Your name">
           <input aria-label="Your name" value={displayName} maxLength={40} autoComplete="name" onChange={(event) => preferences.set({ displayName: event.target.value })} className="h-9 w-48 rounded-md bg-raised px-2.5 pointer-coarse:h-10" />
         </Row>
-        {status !== 'off' && (
+        {hasAccounts && (
           <Row label={user ? user.email : 'Not logged in'}>
             <Button onClick={() => void showHome('account')}>{user ? 'Account' : 'Log in'}</Button>
           </Row>

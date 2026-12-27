@@ -5,6 +5,8 @@ import { account, createAccount, logIn, logOut, resendConfirmation, sendReset, s
 import { AuthError } from '../../account/authApi.ts';
 import { useStore } from '../../store/createStore.ts';
 import { Button, IconButton } from '../ui/controls.tsx';
+import { Logo } from '../ui/Logo.tsx';
+import { Tooltip } from '../ui/Tooltip.tsx';
 
 const MIN_PASSWORD = 8;
 const INPUT = 'h-12 w-full rounded-lg border border-line bg-panel px-3.5 focus:border-gold';
@@ -170,7 +172,7 @@ function LoggedIn({ name, email }: { name: string; email: string }) {
 }
 
 export function AccountScreen() {
-  const { user, recovering, notice } = useStore(account, (state) => state);
+  const { user, required, recovering, notice } = useStore(account, (state) => state);
   return (
     <div className="mx-auto max-w-sm pt-4">
       {notice && <p role="status" className="mb-5 rounded-lg bg-raised px-3.5 py-3 text-sm">{notice}</p>}
@@ -178,8 +180,22 @@ export function AccountScreen() {
       <p className="mt-8 border-t border-line pt-4 text-sm leading-relaxed text-dim">
         {user
           ? 'Your projects and videos stay in this browser. They are not uploaded, so they will not appear on another device, and logging out does not remove them from this one.'
-          : 'You can edit and export without an account. Your videos stay on this device either way.'}
+          : required ? 'Your videos stay on this device. Only your name, email and password are kept with your account.' : 'You can edit and export without an account. Your videos stay on this device either way.'}
       </p>
+    </div>
+  );
+}
+
+/** All there is to see while logging in is required and nobody has. */
+export function LoginGate() {
+  return (
+    <div className="h-dvh overflow-y-auto bg-stage scrollbar-thin">
+      <header className="mx-auto flex max-w-sm items-center gap-2.5 px-4 pt-6 sm:px-0 sm:pt-14">
+        <Logo size={36} />
+        <p className="text-xl font-medium">VYRO Studio</p>
+      </header>
+      <main className="px-4 pt-6 pb-10"><AccountScreen /></main>
+      <Tooltip />
     </div>
   );
 }

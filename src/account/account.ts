@@ -7,7 +7,9 @@ import { parseConfig } from './config.ts';
 
 interface AccountState {
   /** `off` means accounts are not set up, and nothing about them is shown. */
-  status: 'off' | 'out' | 'in';
+  status: 'checking' | 'off' | 'out' | 'in';
+  /** The app cannot be used without logging in. */
+  required: boolean;
   user: User | null;
   /** The user came from a password reset email and must choose a new one. */
   recovering: boolean;
@@ -15,10 +17,11 @@ interface AccountState {
   notice: string;
 }
 
-export const account = createStore<AccountState>({ status: 'off', user: null, recovering: false, notice: '' });
+export const account = createStore<AccountState>({ status: 'checking', required: false, user: null, recovering: false, notice: '' });
 
 const KEY = 'vyro.session';
 const EARLY_MS = 60_000;
+const CONFIG_WAIT_MS = 5000;
 
 let api: ReturnType<typeof authApi> | null = null;
 let session: Session | null = null;
@@ -113,12 +116,13 @@ async function readLink(): Promise<boolean> {
 }
 
 export async function startAccount(): Promise<void> {
-  const response = await fetch('./account.json', { cache: 'no-cache' }).catch(() => null);
+  const response = await fetch('./account.json', { cache: 'no-cache', signal: AbortSignal.timeout(CONFIG_WAIT_MS) }).catch(() => null);
   const config = response?.ok ? parseConfig(await response.json().catch(() => null)) : null;
-  if (!config) return;
+  // Without a server nobody could log in, so the app stays open to everyone.
+  if (!config) return account.set({ status: 'off' });
   api = authApi(config);
   session = stored();
-  account.set({ status: session ? 'in' : 'out', user: session?.user ?? null });
+  account.set({ status: session ? 'in' : 'out', required: config.requireLogin, user: session?.user ?? null });
 
   // Logging in or out in one tab does the same in the others.
   addEventListener('storage', (event) => {

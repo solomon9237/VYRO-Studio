@@ -29,15 +29,18 @@ After that, every push to `main` updates the site.
 
 ## Accounts
 
-Logging in is optional and uses [Supabase](https://supabase.com). It stays hidden until `public/account.json` is filled in:
+Accounts use [Supabase](https://supabase.com). Until `public/account.json` is filled in, the app is open to everyone:
 
 ```json
 {
   "supabaseUrl": "https://your-project.supabase.co",
-  "supabaseKey": "your publishable (or anon) key"
+  "supabaseKey": "your publishable (or anon) key",
+  "requireLogin": true
 }
 ```
 
-Both values are safe to publish. Never put a `sb_secret_` or `service_role` key there. In Supabase, under Authentication, URL Configuration, set the Site URL to the address of the app, so that links in emails lead back to it. Supabase's built-in email only reaches members of your own team, so either turn off "Confirm email" or connect an email service (custom SMTP).
+With `requireLogin` on, only the login screen is shown until someone logs in. Set it to `false` to make logging in optional. People who are already logged in can keep working if Supabase cannot be reached. The check runs in the browser, so it decides what is shown and is not a lock on the code itself.
+
+The first two values are safe to publish. Never put a `sb_secret_` or `service_role` key there. In Supabase, under Authentication, URL Configuration, set the Site URL to the address of the app, so that links in emails lead back to it. Supabase's built-in email only reaches members of your own team, so either turn off "Confirm email" or connect an email service (custom SMTP).
 
 Projects and videos are not uploaded. An account holds only a name, an email and a password, and Supabase keeps the password.

@@ -5,11 +5,11 @@ const SERVER = 'https://accounts.test';
 const PASSWORD = 'correct-horse';
 
 /** Stands in for Supabase, answering as its documentation describes. */
-async function pretendServer(page: Page, { confirmEmails = false } = {}) {
+async function pretendServer(page: Page, { confirmEmails = false, requireLogin = false } = {}) {
   const users = new Map<string, { password: string; name: string }>();
   let current = '';
   const seen: string[] = [];
-  await page.route('**/account.json', (route) => route.fulfill({ json: { supabaseUrl: SERVER, supabaseKey: 'sb_publishable_test' } }));
+  await page.route('**/account.json', (route) => route.fulfill({ json: { supabaseUrl: SERVER, supabaseKey: 'sb_publishable_test', requireLogin } }));
   await page.route(`${SERVER}/**`, async (route) => {
     const request = route.request();
     const { pathname, searchParams } = new URL(request.url());
@@ -45,7 +45,11 @@ const tab = (page: Page, name: string) => page.getByRole('navigation', { name: '
 
 async function create(page: Page): Promise<void> {
   await page.goto('./');
-  await tab(page, 'Log in').click();
+  await fillNewAccount(page, true);
+}
+
+async function fillNewAccount(page: Page, viaTab: boolean): Promise<void> {
+  if (viaTab) await tab(page, 'Log in').click();
   await page.getByRole('button', { name: 'Create an account' }).click();
   await page.getByLabel('Name').fill('Ada Obi');
   await page.getByLabel('Email').fill('ada@example.com');
@@ -125,4 +129,31 @@ test('without a server set up, nothing about accounts is shown', async ({ page }
   await page.goto('./');
   await expect(tab(page, 'Settings')).toBeVisible();
   await expect(tab(page, 'Log in')).toHaveCount(0);
+});
+
+test('when logging in is required, nothing else can be reached without it', async ({ page, context }) => {
+  await pretendServer(page, { requireLogin: true });
+  await page.goto('./');
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await expect(page.getByText('New video')).toHaveCount(0);
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await fillNewAccount(page, false);
+  await expect(page.getByText('New video').first()).toBeVisible();
+
+  // Work in progress survives being logged out, and is there again after logging in.
+  await page.getByRole('button', { name: 'Add text' }).click();
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await page.getByRole('button', { name: 'Title', exact: true }).click();
+  await expect(page.getByText('Saved on this device')).toBeVisible();
+  const other = await context.newPage();
+  await pretendServer(other, { requireLogin: true });
+  await other.goto('./');
+  await tab(other, 'Account').click();
+  await other.getByRole('button', { name: 'Log out' }).click();
+  await expect(other.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await page.getByLabel('Email').fill('ada@example.com');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.locator('form button[type=submit]').click();
+  await expect(page.getByRole('button', { name: 'Text clip: Add a title' })).toBeVisible();
 });

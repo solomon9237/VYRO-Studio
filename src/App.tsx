@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { account } from './account/account.ts';
+import { LoginGate } from './components/account/AccountScreen.tsx';
 import { Dialogs } from './components/dialogs/Dialogs.tsx';
 import { Inspector } from './components/inspector/Inspector.tsx';
 import { CompactBar, CompactSheet } from './components/layout/CompactBar.tsx';
@@ -11,6 +13,7 @@ import { HomeScreen } from './components/projects/HomeScreen.tsx';
 import { Timeline } from './components/timeline/Timeline.tsx';
 import { TouchTimeline } from './components/timeline/TouchTimeline.tsx';
 import { Tooltip } from './components/ui/Tooltip.tsx';
+import { pause } from './engine/playback.ts';
 import { useCompact } from './hooks/useMediaQuery.ts';
 import { useShortcuts } from './hooks/useShortcuts.ts';
 import { useStore } from './store/createStore.ts';
@@ -44,9 +47,19 @@ function CompactWorkspace() {
 }
 
 export function App() {
+  const status = useStore(account, (state) => state.status);
+  const required = useStore(account, (state) => state.required);
+  // Too short to need a message. Showing the app first would flash it to people who must log in.
+  if (status === 'checking') return <div className="h-dvh bg-stage" />;
+  return required && status === 'out' ? <LoginGate /> : <Studio />;
+}
+
+function Studio() {
   const compact = useCompact();
   const view = useStore(ui, (state) => state.view);
   useShortcuts();
+  // Logging out in another tab closes this screen, and must not leave sound playing behind it.
+  useEffect(() => pause, []);
   useEffect(() => {
     if (view === 'editor' && !preferences.get().tourSeen) ui.set({ tour: true });
   }, [view]);
